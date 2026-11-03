@@ -321,6 +321,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!isDemoUser) {
       // Delete all user data from Supabase in reverse dependency order
       const tables = [
+        'mandates',
+        'merchant_rules',
+        'sinking_funds',
+        'salary_cycles',
+        'user_financial_profiles',
+        'user_monthly_plans',
         'user_notifications',
         'user_journal_entries',
         'user_transactions',
@@ -338,12 +344,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           const { error } = await supabase.from(table).delete().eq('user_id', userId);
           if (error) {
-            console.error(`Failed to delete from ${table}:`, error.message);
-            failedTables.push(`${table} (${error.message})`);
+            const isMissing =
+              error.code === 'PGRST205' ||
+              error.code === '42P01' ||
+              error.message?.toLowerCase().includes('schema cache') ||
+              error.message?.toLowerCase().includes('could not find the table') ||
+              error.message?.toLowerCase().includes('does not exist');
+            if (!isMissing) {
+              console.error(`Failed to delete from ${table}:`, error.message);
+              failedTables.push(`${table} (${error.message})`);
+            } else {
+              console.warn(`Table ${table} not found in database, skipping.`);
+            }
           }
         } catch (e: any) {
-          console.error(`Exception deleting from ${table}:`, e);
-          failedTables.push(`${table} (${e?.message || 'network error'})`);
+          const msg = e?.message?.toLowerCase() || '';
+          if (!msg.includes('schema cache') && !msg.includes('does not exist')) {
+            console.error(`Exception deleting from ${table}:`, e);
+            failedTables.push(`${table} (${e?.message || 'network error'})`);
+          }
         }
       }
 
@@ -352,7 +371,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const { data: files, error: listErr } = await supabase.storage.from('backups').list(userId);
         if (listErr) {
-          failedTables.push(`storage/backups/list (${listErr.message})`);
+          const isBucketNotFound = listErr.message?.toLowerCase().includes('bucket not found') || (listErr as any).statusCode === 404;
+          if (!isBucketNotFound) {
+            failedTables.push(`storage/backups/list (${listErr.message})`);
+          }
         } else if (files && files.length > 0) {
           const paths = files.map(f => `${userId}/${f.name}`);
           const { error: storageErr } = await supabase.storage.from('backups').remove(paths);
