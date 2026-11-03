@@ -1,7 +1,5 @@
 package app.privatemoney.ui.auth
 
-import android.content.ClipboardManager
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -84,9 +80,7 @@ fun SupabaseLoginSheet(
 
     val isLoggedIn = app.authService.isLoggedIn()
     var email by remember { mutableStateOf(app.authService.currentUserEmail() ?: "") }
-    var verificationInput by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var isPasswordMode by remember { mutableStateOf(true) }
     var isSignUp by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var step by remember { mutableStateOf(if (isLoggedIn) "LOGGED_IN" else "EMAIL") }
@@ -291,12 +285,12 @@ fun SupabaseLoginSheet(
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("⚡ Sync Now with Web", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("⚡ Sync Now with Web", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
 
                         OutlinedButton(
@@ -313,7 +307,7 @@ fun SupabaseLoginSheet(
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            modifier = Modifier.fillMaxWidth().height(40.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) {
@@ -325,50 +319,8 @@ fun SupabaseLoginSheet(
                 }
 
                 "EMAIL" -> {
-                    // Auth Mode Selector Tabs
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF1E293B))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Button(
-                            onClick = { isPasswordMode = true; errorMessage = null },
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isPasswordMode) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                contentColor = if (isPasswordMode) Color.White else finance.muted,
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                        ) {
-                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Password Login", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-
-                        Button(
-                            onClick = { isPasswordMode = false; errorMessage = null },
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (!isPasswordMode) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                contentColor = if (!isPasswordMode) Color.White else finance.muted,
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                        ) {
-                            Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Magic Link / OTP", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-
                     Text(
-                        text = if (isPasswordMode) {
-                            if (isSignUp) "Create your WealthOS Cloud account with email and password." else "Enter your email and password to connect and sync your ledger instantly."
-                        } else {
-                            "Enter your email to receive a secure sign-in link or 6-digit verification code."
-                        },
+                        text = if (isSignUp) "Create your WealthOS Cloud account with email and password." else "Enter your email and password to connect and sync your ledger instantly.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = finance.muted,
                         lineHeight = 20.sp,
@@ -387,44 +339,42 @@ fun SupabaseLoginSheet(
                         enabled = !isLoading,
                     )
 
-                    if (isPasswordMode) {
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text(if (isSignUp) "Choose Password (min 6 chars)" else "Your Password") },
-                            placeholder = { Text("••••••••") },
-                            singleLine = true,
-                            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = finance.muted) },
-                            trailingIcon = {
-                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Icon(
-                                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Toggle password visibility",
-                                        tint = finance.muted,
-                                    )
-                                }
-                            },
-                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !isLoading,
-                        )
-
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = finance.positive, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = "Use this exact same email & password on WealthOS Web to sync balances seamlessly!",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = finance.muted,
-                                    lineHeight = 16.sp,
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(if (isSignUp) "Choose Password (min 6 chars)" else "Your Password") },
+                        placeholder = { Text("••••••••") },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = finance.muted) },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle password visibility",
+                                    tint = finance.muted,
                                 )
                             }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isLoading,
+                    )
+
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = finance.positive, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "Use this exact same email & password on WealthOS Web to sync balances seamlessly!",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = finance.muted,
+                                lineHeight = 16.sp,
+                            )
                         }
                     }
 
@@ -444,7 +394,7 @@ fun SupabaseLoginSheet(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(12.dp))
-                            Text(if (isPasswordMode) "Authenticating & synchronizing..." else "Sending sign-in email...", style = MaterialTheme.typography.bodyMedium)
+                            Text("Authenticating & synchronizing...", style = MaterialTheme.typography.bodyMedium)
                         }
                     } else {
                         Button(
@@ -455,214 +405,58 @@ fun SupabaseLoginSheet(
                                     return@Button
                                 }
 
-                                if (isPasswordMode) {
-                                    if (password.isBlank()) {
-                                        errorMessage = "Please enter your password."
-                                        return@Button
-                                    }
-                                    if (isSignUp && password.length < 6) {
-                                        errorMessage = "Password must be at least 6 characters."
-                                        return@Button
-                                    }
-                                    isLoading = true
-                                    errorMessage = null
-                                    scope.launch(Dispatchers.IO) {
-                                        val res = if (isSignUp) {
-                                            app.authService.signUpWithPassword(cleanEmail, password)
-                                        } else {
-                                            app.authService.signInWithPassword(cleanEmail, password)
-                                        }
-                                        if (res.isFailure) {
-                                            withContext(Dispatchers.Main) {
-                                                isLoading = false
-                                                errorMessage = res.exceptionOrNull()?.message ?: "Authentication failed"
-                                            }
-                                            return@launch
-                                        }
-                                        val syncRes = app.syncEngine.syncAll()
-                                        withContext(Dispatchers.Main) {
-                                            isLoading = false
-                                            step = "LOGGED_IN"
-                                            successMessage = "Successfully connected as $cleanEmail! Pulled ${syncRes.accountsPulled} accounts from Web."
-                                            onLoginSuccess(cleanEmail)
-                                            Toast.makeText(context, "Account verified & synchronized!", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                } else {
-                                    isLoading = true
-                                    errorMessage = null
-                                    scope.launch(Dispatchers.IO) {
-                                        val result = app.authService.sendEmailOtp(cleanEmail)
-                                        withContext(Dispatchers.Main) {
-                                            isLoading = false
-                                            result.fold(
-                                                onSuccess = {
-                                                    step = "OTP"
-                                                    successMessage = "Sign-in link / code sent to $cleanEmail. Check your inbox!"
-                                                },
-                                                onFailure = { err ->
-                                                    errorMessage = err.message ?: "Failed to send sign-in link"
-                                                },
-                                            )
-                                        }
-                                    }
+                                if (password.isBlank()) {
+                                    errorMessage = "Please enter your password."
+                                    return@Button
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            enabled = email.isNotBlank(),
-                        ) {
-                            Text(
-                                text = if (isPasswordMode) {
-                                    if (isSignUp) "Create Account & Sync" else "Sign In with Password & Sync"
-                                } else {
-                                    "Send Sign-in Link / Code"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                            )
-                        }
-
-                        if (isPasswordMode) {
-                            TextButton(
-                                onClick = {
-                                    isSignUp = !isSignUp
-                                    errorMessage = null
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(if (isSignUp) "Already have an account? Sign in here" else "New user? Create a cloud account")
-                            }
-                        }
-                    }
-                }
-
-                "OTP" -> {
-                    Text(
-                        text = "Enter the 6-digit code OR paste the sign-in link sent to $email:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = finance.muted,
-                        lineHeight = 20.sp,
-                    )
-
-                    OutlinedTextField(
-                        value = verificationInput,
-                        onValueChange = { verificationInput = it },
-                        label = { Text("Code or Sign-in Link") },
-                        placeholder = { Text("123456 or https://...") },
-                        singleLine = false,
-                        maxLines = 3,
-                        leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, tint = finance.muted) },
-                        trailingIcon = {
-                            if (verificationInput.isNotBlank()) {
-                                IconButton(onClick = { verificationInput = "" }) {
-                                    Icon(Icons.Default.Refresh, contentDescription = "Clear input", tint = finance.muted, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isLoading,
-                    )
-
-                    // Quick Paste from Clipboard Button
-                    OutlinedButton(
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val clipText = clipboard?.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
-                            if (!clipText.isNullOrBlank()) {
-                                verificationInput = clipText
-                                Toast.makeText(context, "Pasted link from clipboard", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("📋 Paste Link from Clipboard", fontSize = 13.sp)
-                    }
-
-                    // Helper Instructions Card
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                Text("How to verify with your email:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                            }
-                            Text(
-                                text = "• If your email has a 6-digit code: Type the digits above.\n• If your email has a 'Sign in' button: Long-press the 'Sign in' button in Gmail, tap 'Copy link address', then tap 'Paste Link from Clipboard' above!",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = finance.muted,
-                                lineHeight = 18.sp,
-                            )
-                        }
-                    }
-
-                    if (isLoading) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text("Verifying code & syncing data...", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                val input = verificationInput.trim()
-                                if (input.isBlank()) {
-                                    errorMessage = "Please enter the 6-digit code or paste the sign-in link."
+                                if (isSignUp && password.length < 6) {
+                                    errorMessage = "Password must be at least 6 characters."
                                     return@Button
                                 }
                                 isLoading = true
                                 errorMessage = null
                                 scope.launch(Dispatchers.IO) {
-                                    val verifyResult = app.authService.verifyTokenOrLink(email, input)
-                                    if (verifyResult.isFailure) {
+                                    val res = if (isSignUp) {
+                                        app.authService.signUpWithPassword(cleanEmail, password)
+                                    } else {
+                                        app.authService.signInWithPassword(cleanEmail, password)
+                                    }
+                                    if (res.isFailure) {
                                         withContext(Dispatchers.Main) {
                                             isLoading = false
-                                            errorMessage = verifyResult.exceptionOrNull()?.message ?: "Invalid verification code or link"
+                                            errorMessage = res.exceptionOrNull()?.message ?: "Authentication failed"
                                         }
                                         return@launch
                                     }
-
-                                    // Instantly synchronize with cloud
-                                    val syncResult = app.syncEngine.syncAll()
+                                    val syncRes = app.syncEngine.syncAll()
                                     withContext(Dispatchers.Main) {
                                         isLoading = false
                                         step = "LOGGED_IN"
-                                        successMessage = "Successfully connected as $email! Pulled ${syncResult.accountsPulled} accounts from Web."
-                                        onLoginSuccess(email)
+                                        successMessage = "Successfully connected as $cleanEmail! Pulled ${syncRes.accountsPulled} accounts from Web."
+                                        onLoginSuccess(cleanEmail)
                                         Toast.makeText(context, "Account verified & synchronized!", Toast.LENGTH_LONG).show()
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
                             shape = RoundedCornerShape(12.dp),
-                            enabled = verificationInput.isNotBlank(),
+                            enabled = email.isNotBlank(),
                         ) {
-                            Text("Verify & Sync Account", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(
+                                text = if (isSignUp) "Create Account & Sync" else "Sign In with Password & Sync",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                            )
                         }
 
                         TextButton(
                             onClick = {
-                                step = "EMAIL"
-                                verificationInput = ""
+                                isSignUp = !isSignUp
                                 errorMessage = null
-                                successMessage = null
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Use a different email address")
+                            Text(if (isSignUp) "Already have an account? Sign in here" else "New user? Create a cloud account")
                         }
                     }
                 }

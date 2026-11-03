@@ -279,7 +279,7 @@ fun AddTransactionScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
-                .height(54.dp),
+                .height(46.dp),
         ) {
             Text(
                 text = stringResource(
@@ -290,7 +290,7 @@ fun AddTransactionScreen(
                     },
                 ),
                 fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 color = if (state.type == TransactionType.EXPENSE) Color.White else Color.Black,
             )
         }
@@ -416,7 +416,7 @@ private fun Keypad(decimalEnabled: Boolean, onKey: (Char) -> Unit, onBackspace: 
                             isIcon = true,
                             onClick = onBackspace,
                         )
-                        ch == '.' && !decimalEnabled -> Box(Modifier.weight(1f).height(50.dp))
+                        ch == '.' && !decimalEnabled -> Box(Modifier.weight(1f).height(44.dp))
                         else -> KeyCell(
                             label = ch.toString(),
                             description = ch.toString(),
@@ -440,7 +440,7 @@ private fun RowScope.KeyCell(
     Box(
         Modifier
             .weight(1f)
-            .height(50.dp)
+            .height(44.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -450,7 +450,7 @@ private fun RowScope.KeyCell(
         } else {
             Text(
                 text = label,
-                style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
             )
         }
     }

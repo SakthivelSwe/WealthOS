@@ -559,7 +559,7 @@ private fun QuickActionButton(
     val finance = LocalFinanceColors.current
     Surface(
         onClick = onClick,
-        modifier = modifier.height(46.dp),
+        modifier = modifier.height(40.dp),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
         border = androidx.compose.foundation.BorderStroke(1.dp, finance.glassBorder),

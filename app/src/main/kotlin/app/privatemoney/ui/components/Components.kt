@@ -195,7 +195,7 @@ fun CategoryGlyph(
 
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(38.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(baseColor.copy(alpha = 0.16f))
             .border(1.dp, baseColor.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
@@ -203,7 +203,7 @@ fun CategoryGlyph(
     ) {
         Text(
             text = glyph,
-            fontSize = if (glyph.length <= 2 && !glyph.all { it.isLetter() }) 19.sp else 16.sp,
+            fontSize = if (glyph.length <= 2 && !glyph.all { it.isLetter() }) 16.sp else 13.sp,
             fontWeight = FontWeight.Bold,
             color = if (glyph.all { it.isLetter() }) baseColor else Color.Unspecified,
         )
@@ -251,7 +251,7 @@ fun TransactionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 64.dp)
+            .defaultMinSize(minHeight = 56.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp, horizontal = 4.dp)

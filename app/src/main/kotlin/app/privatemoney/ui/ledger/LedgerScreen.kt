@@ -394,7 +394,7 @@ private fun TransactionDetailSheet(
             ) {
                 OutlinedButton(
                     onClick = onStartEdit,
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).height(42.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -404,7 +404,7 @@ private fun TransactionDetailSheet(
 
                 Button(
                     onClick = onDelete,
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).height(42.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) {
@@ -447,7 +447,7 @@ private fun TransactionDetailSheet(
             ) {
                 OutlinedButton(
                     onClick = onCancelEdit,
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).height(42.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Text("Cancel")
@@ -455,7 +455,7 @@ private fun TransactionDetailSheet(
 
                 Button(
                     onClick = { onSaveEdit(editMerchant, editDescription, editNotes) },
-                    modifier = Modifier.weight(1f).height(48.dp),
+                    modifier = Modifier.weight(1f).height(42.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) {
                     Text("Save Changes")
