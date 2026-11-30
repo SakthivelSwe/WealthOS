@@ -1,6 +1,7 @@
 import {
   checkMinuteLimit,
   consumeDailyQuota,
+  corsPreflight,
   errorResponse,
   HttpError,
   json,
@@ -31,6 +32,7 @@ Omit items you are uncertain about. Never invent IDs not present in the input.
 `;
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === "OPTIONS") return corsPreflight();
   const requestId = crypto.randomUUID();
   if (req.method !== "POST") return errorResponse(405, "method_not_allowed", requestId);
 
@@ -70,13 +72,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
       for (const s of parsedData.suggestions) {
         if (!s || !itemIds.has(s.id)) continue;
         const jarBucket = String(s.jarBucket || "PLAY").toUpperCase();
-        const suggestedTag = String(s.suggestedTag || "PLANNED_WANT").toUpperCase();
+        const rawTag = String(s.suggestedTag || "PLANNED_WANT").toUpperCase();
+        // Spec §6.4: AI must never auto-label a transaction as REGRET_LEAK without user judgement
+        const isRegretCandidate = rawTag === "REGRET_LEAK";
+        const normalizedTag = isRegretCandidate
+          ? "PLANNED_WANT"
+          : VALID_TAGS.has(rawTag)
+            ? rawTag
+            : "PLANNED_WANT";
 
         validSuggestions.push({
           id: s.id,
           category: String(s.category || "General Spend").slice(0, 50),
           jarBucket: VALID_JARS.has(jarBucket) ? jarBucket : "PLAY",
-          suggestedTag: VALID_TAGS.has(suggestedTag) ? suggestedTag : "PLANNED_WANT",
+          suggestedTag: normalizedTag,
+          isRegretCandidate,
           isSubscriptionMandate: Boolean(s.isSubscriptionMandate),
           cleanMerchantName: String(s.cleanMerchantName || s.category || "Merchant").slice(0, 60),
           confidence: typeof s.confidence === "number" ? Math.min(1, Math.max(0, s.confidence)) : 0.8,

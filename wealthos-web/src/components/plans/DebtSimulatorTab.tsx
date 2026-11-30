@@ -1,19 +1,44 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useData } from '../../hooks/useData';
 import { compareStrategies, type DebtLoan } from '../../lib/debtPayoff';
 import { formatIndian } from '../../lib/money';
 import { Tilt3DCard } from '../shared/Tilt3DCard';
 import { CreditCard, Flame, Zap, Award, ArrowRight, ShieldCheck, AlertTriangle, Plus, Trash2 } from 'lucide-react';
 
+const SAMPLE_LOANS: DebtLoan[] = [
+  { name: 'Credit Card (36% APR)', balancePaise: 6000000, rateBps: 3600, minimumPaymentPaise: 300000 },
+  { name: 'Personal Loan (18% APR)', balancePaise: 2000000, rateBps: 1800, minimumPaymentPaise: 150000 },
+  { name: 'Vehicle Loan (14% APR)', balancePaise: 12000000, rateBps: 1400, minimumPaymentPaise: 400000 },
+];
+
 export function DebtSimulatorTab() {
   const { debts } = useData();
+  const seededFromUserDebts = useRef(false);
 
-  // Load from real user debts or provide default Appendix A.4 loans for interactive demonstration
-  const [customLoans, setCustomLoans] = useState<DebtLoan[]>([
-    { name: 'Credit Card (36% APR)', balancePaise: 6000000, rateBps: 3600, minimumPaymentPaise: 300000 },
-    { name: 'Personal Loan (18% APR)', balancePaise: 2000000, rateBps: 1800, minimumPaymentPaise: 150000 },
-    { name: 'Vehicle Loan (14% APR)', balancePaise: 12000000, rateBps: 1400, minimumPaymentPaise: 400000 },
-  ]);
+  // Load from real user debts when available, or fall back to Appendix A.4 sample loans
+  const [customLoans, setCustomLoans] = useState<DebtLoan[]>(SAMPLE_LOANS);
+
+  useEffect(() => {
+    if (seededFromUserDebts.current) return;
+    const activeDebts = debts.filter(d => !d.archived && d.current_balance_minor > 0);
+    if (activeDebts.length > 0) {
+      seededFromUserDebts.current = true;
+      setCustomLoans(
+        activeDebts.map(d => {
+          const apr = parseFloat(d.annual_percent || '0') || 0;
+          const minPayment = d.expected_monthly_payment_minor && d.expected_monthly_payment_minor > 0
+            ? d.expected_monthly_payment_minor
+            : Math.max(50000, Math.round(d.current_balance_minor * 0.03));
+          return {
+            name: d.name,
+            balancePaise: d.current_balance_minor,
+            rateBps: Math.round(apr * 100),
+            minimumPaymentPaise: minPayment,
+          };
+        })
+      );
+    }
+  }, [debts]);
 
   const [extraPaymentStr, setExtraPaymentStr] = useState<string>('2000');
 
@@ -75,8 +100,17 @@ export function DebtSimulatorTab() {
           </p>
         </div>
 
-        <div style={{ padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244, 63, 94, 0.25)', fontSize: '0.82rem', fontWeight: 700, color: '#fff' }}>
-          Total Debt: ₹{formatIndian(totalDebtPaise / 100)}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-xs btn-ghost"
+            onClick={() => setCustomLoans(SAMPLE_LOANS)}
+          >
+            Load Sample Loans
+          </button>
+          <div style={{ padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244, 63, 94, 0.25)', fontSize: '0.82rem', fontWeight: 700, color: '#fff' }}>
+            Total Debt: ₹{formatIndian(totalDebtPaise / 100)}
+          </div>
         </div>
       </div>
 
@@ -266,7 +300,7 @@ export function DebtSimulatorTab() {
         </div>
 
         {/* Add custom loan form */}
-        <form onSubmit={handleAddLoan} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr)) 80px', gap: 8, marginTop: 14 }}>
+        <form onSubmit={handleAddLoan} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginTop: 14 }}>
           <input
             type="text"
             placeholder="Loan Name (e.g. Card)"

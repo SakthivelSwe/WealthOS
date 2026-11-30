@@ -23,8 +23,8 @@ interface SidebarProps {
 export function Sidebar({ open, onClose }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, signOut } = useAuth();
-  const { settings, notifications, updateSettings } = useData();
+  const { user, isDemo, signOut } = useAuth();
+  const { settings, notifications, updateSettings, cloudConnected } = useData();
   const unreadCount = notifications.filter(n => !n.read).length;
   const masked = settings?.mask_amounts || false;
 
@@ -95,7 +95,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             </div>
             <div className="sidebar-user-info">
               <div className="sidebar-user-name">{settings?.user_name || 'WealthOS User'}</div>
-              <div className="sidebar-user-phone">{user?.phone || 'No phone'}</div>
+              <div className="sidebar-user-phone">{user?.phone || user?.email || (isDemo ? 'Demo Mode' : 'Local Vault')}</div>
             </div>
             <button
               className="btn btn-ghost btn-icon"
@@ -107,7 +107,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             </button>
           </div>
           <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: 8, padding: '0 8px' }}>
-            🔄 Real-time sync active • Web + Android
+            {cloudConnected ? '🔄 Real-time sync active • Web + Android' : isDemo ? '🎭 Demo vault • Local storage' : '💾 Offline vault • Local storage'}
           </div>
         </div>
       </nav>

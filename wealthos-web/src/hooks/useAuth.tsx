@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, clearStaleSupabaseSessions, isSupabaseConfigured } from '../lib/supabase';
 import type { Session, User } from '@supabase/supabase-js';
 
 interface AuthContextType {
@@ -11,7 +11,7 @@ interface AuthContextType {
   signInWithOtp: (target: string, isEmail?: boolean) => Promise<{ error: Error | null; isDemoFallback?: boolean }>;
   verifyOtp: (target: string, token: string, isEmail?: boolean) => Promise<{ error: Error | null }>;
   signInWithPassword: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUpWithPassword: (email: string, password: string) => Promise<{ error: Error | null; user?: User | null }>;
+  signUpWithPassword: (email: string, password: string) => Promise<{ error: Error | null; user?: User | null; hasSession?: boolean }>;
   loginAsDemo: () => void;
   signOut: () => Promise<void>;
   deleteAllUserData: () => Promise<{ error: Error | null }>;
@@ -33,6 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    let mounted = true;
+
     // 1. Check local demo session first
     const savedDemo = localStorage.getItem(DEMO_SESSION_KEY);
     if (savedDemo) {
@@ -47,13 +49,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } as unknown as Session);
         setLoading(false);
         return;
-      } catch (_) {}
+      } catch (_) {
+        localStorage.removeItem(DEMO_SESSION_KEY);
+      }
     }
 
-    // 2. Check Supabase session
+    // 2. If Supabase key is missing in local dev, unblock UI immediately instead of hanging
+    if (!isSupabaseConfigured) {
+      clearStaleSupabaseSessions();
+      setLoading(false);
+      return;
+    }
+
+    // 3. Check Supabase session with a hard timeout so /login never hangs on "INITIALIZING NEURAL VAULT..."
+    const INIT_TIMEOUT_MS = 4000;
+    const timeoutId = setTimeout(() => {
+      if (mounted) {
+        clearStaleSupabaseSessions();
+        setLoading(false);
+      }
+    }, INIT_TIMEOUT_MS);
+
     try {
-      supabase.auth.getSession().then(({ data: { session } }) => {
-        if (session) {
+      supabase.auth.getSession().then(({ data: { session }, error }) => {
+        if (!mounted) return;
+        clearTimeout(timeoutId);
+        if (error) {
+          clearStaleSupabaseSessions();
+          setSession(null);
+        } else if (session) {
           if (session.user?.email) {
             localStorage.removeItem(DEMO_SESSION_KEY);
           }
@@ -61,10 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         setLoading(false);
       }).catch(() => {
+        if (!mounted) return;
+        clearTimeout(timeoutId);
+        clearStaleSupabaseSessions();
         setLoading(false);
       });
 
       const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (!mounted) return;
         if (session) {
           if (session.user?.email) {
             localStorage.removeItem(DEMO_SESSION_KEY);
@@ -75,9 +103,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       });
 
-      return () => subscription.unsubscribe();
+      return () => {
+        mounted = false;
+        clearTimeout(timeoutId);
+        subscription.unsubscribe();
+      };
     } catch {
+      clearTimeout(timeoutId);
       setLoading(false);
+      return () => {
+        mounted = false;
+      };
     }
   }, []);
 
@@ -237,12 +273,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!password) {
         return { error: new Error('Please enter your password.') };
       }
+      if (!isSupabaseConfigured) {
+        return { error: new Error('Cloud authentication is not configured in this environment. Use Instant Demo Mode or configure VITE_SUPABASE_ANON_KEY.') };
+      }
       const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
       });
       if (error) {
-        return { error: new Error(error.message) };
+        const msg = error.message?.toLowerCase().includes('failed to fetch') || error.message?.toLowerCase().includes('abort')
+          ? 'Unable to reach the cloud authentication server. Check your network or Supabase project status, or explore via Instant Demo Mode.'
+          : error.message;
+        return { error: new Error(msg) };
       }
       if (data?.session) {
         localStorage.removeItem(DEMO_SESSION_KEY);
@@ -251,7 +293,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { error: null };
     } catch (err: any) {
-      return { error: new Error(err.message || 'Failed to sign in. Please try again.') };
+      const rawMsg = String(err?.message || '');
+      const friendly = rawMsg.toLowerCase().includes('fetch') || err?.name === 'AbortError'
+        ? 'Unable to reach the cloud authentication server. Check your connection or explore via Instant Demo Mode.'
+        : (rawMsg || 'Failed to sign in. Please try again.');
+      return { error: new Error(friendly) };
     }
   }, []);
 
@@ -264,21 +310,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!password || password.length < 6) {
         return { error: new Error('Password must be at least 6 characters.') };
       }
+      if (!isSupabaseConfigured) {
+        return { error: new Error('Cloud authentication is not configured in this environment. Use Instant Demo Mode or configure VITE_SUPABASE_ANON_KEY.') };
+      }
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
       });
       if (error) {
-        return { error: new Error(error.message) };
+        const msg = error.message?.toLowerCase().includes('failed to fetch') || error.message?.toLowerCase().includes('abort')
+          ? 'Unable to reach the cloud authentication server. Check your network or Supabase project status, or explore via Instant Demo Mode.'
+          : error.message;
+        return { error: new Error(msg) };
       }
       if (data?.session) {
         localStorage.removeItem(DEMO_SESSION_KEY);
         setSession(data.session);
         setIsDemoFallback(false);
       }
-      return { error: null, user: data?.user ?? null };
+      return { error: null, user: data?.user ?? null, hasSession: Boolean(data?.session) };
     } catch (err: any) {
-      return { error: new Error(err.message || 'Failed to create account. Please try again.') };
+      const rawMsg = String(err?.message || '');
+      const friendly = rawMsg.toLowerCase().includes('fetch') || err?.name === 'AbortError'
+        ? 'Unable to reach the cloud authentication server. Check your connection or explore via Instant Demo Mode.'
+        : (rawMsg || 'Failed to create account. Please try again.');
+      return { error: new Error(friendly) };
     }
   }, []);
 

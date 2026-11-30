@@ -7,8 +7,8 @@ import { SUPABASE_URL_VALUE } from '../../lib/supabase';
 import { createEncryptedBackupEnvelope, decryptBackupEnvelope } from '../../lib/backupCrypto';
 
 export function SettingsPage() {
-  const { settings, updateSettings, accounts, categories, transactions, journalEntries, goals, debts, chitFunds, recurringTxns, budgets, importAllData, refresh } = useData();
-  const { user, signOut, deleteAllUserData } = useAuth();
+  const { settings, updateSettings, accounts, categories, transactions, journalEntries, goals, debts, chitFunds, recurringTxns, budgets, importAllData, refresh, cloudConnected } = useData();
+  const { user, isDemo, signOut, deleteAllUserData } = useAuth();
   const [activeSection, setActiveSection] = useState('profile');
   const [saved, setSaved] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -444,7 +444,9 @@ export function SettingsPage() {
                   </div>
                   <div>
                     <div style={{ fontFamily: 'var(--font-outfit)', fontWeight: 800, fontSize: '1.15rem' }}>{userName}</div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: 2 }}>📱 {user?.phone || 'Guest Mode'}</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
+                      {isDemo ? '🎭 Demo Mode (Local Vault)' : user?.phone ? `📱 ${user.phone}` : user?.email ? `✉️ ${user.email}` : 'Connected Session'}
+                    </div>
                   </div>
                 </div>
 
@@ -603,7 +605,13 @@ export function SettingsPage() {
                       <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Supabase Cloud Connection</div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>{SUPABASE_URL_VALUE}</div>
                     </div>
-                    <span className="badge badge-green">Connected • Live</span>
+                    {cloudConnected ? (
+                      <span className="badge badge-green">Connected • Live</span>
+                    ) : isDemo ? (
+                      <span className="badge badge-cyan">Demo Mode • Local</span>
+                    ) : (
+                      <span className="badge badge-amber">Offline • Local Vault</span>
+                    )}
                   </div>
                 </div>
 

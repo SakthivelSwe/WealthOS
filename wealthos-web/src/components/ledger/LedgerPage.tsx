@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useData } from '../../hooks/useData';
 import { formatMoney, parseMoney, getCategoryDisplayName, formatAccountLabel, type Transaction, type TxnType, type NeedWant } from '../../types';
 import { Tilt3DCard } from '../shared/Tilt3DCard';
@@ -20,7 +20,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, startOfMonth } from 'date-fns';
 import { CategoryPicker } from '../shared/CategoryPicker';
 import { ImportStatementModal } from './ImportStatementModal';
 import { CycleForensicsCard } from './CycleForensicsCard';
@@ -64,20 +64,31 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
     e.preventDefault();
     if (!amount || parseFloat(amount) <= 0) { setError('Enter a valid amount'); return; }
     if (!accountId) { setError('Select an account'); return; }
+    if (type === 'TRANSFER') {
+      if (!toAccountId) { setError('Select a destination account for the transfer'); return; }
+      if (accountId === toAccountId) { setError('Source and destination accounts must be different'); return; }
+    }
     setLoading(true);
     const amountMinor = parseMoney(amount, currency);
     const now = Date.now();
     const id = txn?.id || ('txn_' + Date.now());
+    const effectiveCategoryId = type !== 'TRANSFER' ? (categoryId || null) : null;
+
+    const journalEntries = type === 'TRANSFER'
+      ? [
+          { txn_id: id, account_id: accountId, category_id: null, amount_minor: -amountMinor },
+          { txn_id: id, account_id: toAccountId, category_id: null, amount_minor: amountMinor },
+        ]
+      : [
+          { txn_id: id, account_id: accountId, category_id: null, amount_minor: type === 'INCOME' ? amountMinor : -amountMinor },
+          { txn_id: id, account_id: null, category_id: effectiveCategoryId, amount_minor: type === 'INCOME' ? -amountMinor : amountMinor },
+        ];
 
     if (txn) {
-      const updatedEntries = [
-        { txn_id: txn.id, account_id: accountId, category_id: null, amount_minor: type === 'INCOME' ? amountMinor : -amountMinor },
-        { txn_id: txn.id, account_id: type === 'TRANSFER' ? toAccountId : null, category_id: categoryId || null, amount_minor: type === 'INCOME' ? -amountMinor : amountMinor },
-      ];
       await updateTransaction(txn.id, {
         type, amount_minor: amountMinor, local_date: date, local_time: time,
         account_id: accountId, to_account_id: type === 'TRANSFER' ? toAccountId : null,
-        category_id: type !== 'TRANSFER' ? (categoryId || null) : null, merchant: merchant || null,
+        category_id: effectiveCategoryId, merchant: merchant || null,
         description: description || null, notes: null,
         payment_method: paymentMethod || null, need_want: type === 'EXPENSE' ? (needWant as NeedWant || null) : null,
         updated_at: now,
@@ -86,25 +97,22 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
         payment_rail: paymentRail || null,
         spend_emotion_tag: type === 'EXPENSE' ? spendEmotionTag : (type === 'INCOME' ? 'INCOME' : 'UNPLANNED_TRANSFER'),
         user_overridden: true,
-      } as any, updatedEntries);
+      } as any, journalEntries);
     } else {
       await addTransaction({
         id, type, amount_minor: amountMinor, currency,
         local_date: date, local_time: time, account_id: accountId,
         to_account_id: type === 'TRANSFER' ? toAccountId : null,
-        category_id: categoryId || null, merchant: merchant || null,
+        category_id: effectiveCategoryId, merchant: merchant || null,
         description: description || null, notes: null,
-        payment_method: paymentMethod || null, need_want: needWant as NeedWant || null,
+        payment_method: paymentMethod || null, need_want: type === 'EXPENSE' ? (needWant as NeedWant || null) : null,
         tags: [], imported: false, source: 'WEB_MANUAL',
         created_at: now, updated_at: now, deleted_at: null,
         rrn: rrn || null,
         payment_rail: paymentRail || null,
         spend_emotion_tag: type === 'EXPENSE' ? spendEmotionTag : (type === 'INCOME' ? 'INCOME' : 'UNPLANNED_TRANSFER'),
         user_overridden: true,
-      } as any, [
-        { txn_id: id, account_id: accountId, category_id: null, amount_minor: type === 'INCOME' ? amountMinor : -amountMinor },
-        { txn_id: id, account_id: type === 'TRANSFER' ? toAccountId : null, category_id: categoryId || null, amount_minor: type === 'INCOME' ? -amountMinor : amountMinor },
-      ]);
+      } as any, journalEntries);
     }
     setLoading(false);
     onClose();
@@ -268,6 +276,10 @@ export function LedgerPage() {
   const [filterCategory, setFilterCategory] = useState<string>('');
   const [filterEmotion, setFilterEmotion] = useState<string>('ALL');
   const [page, setPage] = useState(0);
+
+  useEffect(() => {
+    setPage(0);
+  }, [search, filterType, filterAccount, filterCategory, filterEmotion]);
   const [showModal, setShowModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showJoylessModal, setShowJoylessModal] = useState(false);
@@ -283,13 +295,13 @@ export function LedgerPage() {
 
   // 7-Day Velocity calculation
   const velocityMetrics = useMemo(() => {
-    const cycleStart = activeCycle?.cycle_start_date || '2026-10-01';
+    const cycleStart = activeCycle?.cycle_start_date || format(startOfMonth(new Date()), 'yyyy-MM-dd');
     const startMs = new Date(cycleStart + 'T00:00:00Z').getTime();
     const sevenDaysEndMs = startMs + 6 * 24 * 60 * 60 * 1000;
     const sevenDaysEndDate = new Date(sevenDaysEndMs).toISOString().split('T')[0];
 
     const first7DaysSpend = transactions
-      .filter(t => t.type === 'EXPENSE' && t.local_date >= cycleStart && t.local_date <= sevenDaysEndDate)
+      .filter(t => !t.deleted_at && t.type === 'EXPENSE' && t.local_date >= cycleStart && t.local_date <= sevenDaysEndDate)
       .reduce((sum, t) => sum + t.amount_minor, 0);
 
     const velocityPct = cyclePlayJar > 0
@@ -690,6 +702,18 @@ export function LedgerPage() {
               onClick={() => { setEditTxn(undefined); setShowModal(true); }}
             >
               <Plus size={16} /> Add First Transaction
+            </button>
+          </div>
+        )}
+
+        {filtered.length > paginated.length && (
+          <div style={{ textAlign: 'center', marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-md"
+              onClick={() => setPage(p => p + 1)}
+            >
+              Load More ({filtered.length - paginated.length} remaining)
             </button>
           </div>
         )}

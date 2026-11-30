@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useData } from '../../hooks/useData';
-import { formatMoney } from '../../types';
+import { formatMoney, parseMoney } from '../../types';
 import {
   Clock,
   Shield,
@@ -75,7 +75,8 @@ export function BehaviouralGuardrailsCard() {
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemName.trim() || !newItemAmount) return;
-    const amountMinor = Math.round(parseFloat(newItemAmount) * 100);
+    const amountMinor = parseMoney(newItemAmount);
+    if (amountMinor <= 0) return;
     const item: CooldownItem = {
       id: `cd_${Date.now()}`,
       name: newItemName.trim(),

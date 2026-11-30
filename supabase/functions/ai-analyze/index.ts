@@ -1,6 +1,7 @@
 import {
   checkMinuteLimit,
   consumeDailyQuota,
+  corsPreflight,
   errorResponse,
   HttpError,
   json,
@@ -34,6 +35,7 @@ Respond with JSON matching:
 `;
 
 Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === "OPTIONS") return corsPreflight();
   const requestId = crypto.randomUUID();
   if (req.method !== "POST") return errorResponse(405, "method_not_allowed", requestId);
 

@@ -75,8 +75,8 @@ export function SipSimulatorTab() {
       </div>
 
       {/* Control Inputs */}
-      <div className="bento-grid" style={{ gridTemplateColumns: 'repeat(12, 1fr)', gap: 16 }}>
-        <div style={{ gridColumn: 'span 3' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14 }}>
+        <div>
           <Tilt3DCard>
             <div className="cyber-card" style={{ padding: 18 }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Monthly SIP (₹)</label>
@@ -93,7 +93,7 @@ export function SipSimulatorTab() {
           </Tilt3DCard>
         </div>
 
-        <div style={{ gridColumn: 'span 3' }}>
+        <div>
           <Tilt3DCard>
             <div className="cyber-card" style={{ padding: 18 }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Annual Step-Up (%)</label>
@@ -112,7 +112,7 @@ export function SipSimulatorTab() {
           </Tilt3DCard>
         </div>
 
-        <div style={{ gridColumn: 'span 3' }}>
+        <div>
           <Tilt3DCard>
             <div className="cyber-card" style={{ padding: 18 }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Expected Return (%)</label>
@@ -131,7 +131,7 @@ export function SipSimulatorTab() {
           </Tilt3DCard>
         </div>
 
-        <div style={{ gridColumn: 'span 3' }}>
+        <div>
           <Tilt3DCard>
             <div className="cyber-card" style={{ padding: 18 }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Margin of Safety (%)</label>
@@ -146,6 +146,35 @@ export function SipSimulatorTab() {
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 Conservative floor (~8% p.a.)
               </span>
+            </div>
+          </Tilt3DCard>
+        </div>
+
+        <div>
+          <Tilt3DCard>
+            <div className="cyber-card" style={{ padding: 18 }}>
+              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Horizon (Years)</label>
+              <input
+                type="number"
+                min="1"
+                max="40"
+                aria-label="SIP Horizon Years"
+                value={horizonYears}
+                onChange={e => setHorizonYears(Math.min(40, Math.max(1, parseInt(e.target.value, 10) || 1)))}
+                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-amber)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+              />
+              <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
+                {[10, 15, 20, 25, 30].map(yr => (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => setHorizonYears(yr)}
+                    className={`btn btn-xs ${horizonYears === yr ? 'btn-primary' : 'btn-ghost'}`}
+                  >
+                    {yr}y
+                  </button>
+                ))}
+              </div>
             </div>
           </Tilt3DCard>
         </div>

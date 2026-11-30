@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import { useData } from '../../hooks/useData';
-import { supabase } from '../../lib/supabase';
 import { formatMoney, parseMoney, type Goal, type Debt, type ChitFund, type RecurringTransaction, type MonthlyPlan, type Category } from '../../types';
 import { Tilt3DCard } from '../shared/Tilt3DCard';
 import { Target, CreditCard, Coins, Repeat, Plus, X, Check, ShieldAlert, Sparkles, HelpCircle, Info, Wallet, TrendingUp, BadgeIndianRupee, Sliders } from 'lucide-react';
@@ -721,8 +720,8 @@ function RecurringModal({ onClose }: { onClose: () => void }) {
 }
 
 // ===== SALARY PLAN MODAL =====
-function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: () => void; onSaved: (plan: MonthlyPlan) => void }) {
-  const { settings, transactions } = useData();
+function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: () => void; onSaved: (plan: Omit<MonthlyPlan, 'user_id'>) => Promise<void> }) {
+  const { settings } = useData();
   const currency = settings?.currency || 'INR';
 
   const [salary, setSalary] = useState('');
@@ -737,9 +736,6 @@ function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: 
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  // Auto-compute committed bills from recurring transactions
-  const { data: authUser } = { data: { user: null as any } };
 
   const totalPct = needsPct + wantsPct + savingsPct;
 
@@ -757,9 +753,8 @@ function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: 
     setError('');
 
     const now = Date.now();
-    const plan: MonthlyPlan = {
+    const plan: Omit<MonthlyPlan, 'user_id'> = {
       id: 'mp_' + month.replace('-', '') + '_' + now,
-      user_id: '',   // filled by Supabase RLS
       month,
       currency,
       status: 'ACTIVE',
@@ -779,15 +774,8 @@ function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: 
       updated_at: now,
     };
 
-    try {
-      const { error: dbErr } = await supabase.from('user_monthly_plans').upsert(plan);
-      if (dbErr) console.warn('Monthly plan cloud upsert:', dbErr.message);
-    } catch (e) {
-      console.warn('Monthly plan stored locally:', e);
-    }
-
+    await onSaved(plan);
     setLoading(false);
-    onSaved(plan);
     onClose();
   };
 
@@ -1053,12 +1041,11 @@ function CategoryBudgetModal({
 
 // ===== MAIN PLANS PAGE =====
 export function PlansPage() {
-  const { goals, debts, chitFunds, recurringTxns, transactions, settings, categories, updateCategoryBudget } = useData();
+  const { goals, debts, chitFunds, recurringTxns, transactions, settings, categories, monthlyPlans, upsertMonthlyPlan, updateCategoryBudget } = useData();
   const currency = settings?.currency || 'INR';
   const masked = settings?.mask_amounts || false;
 
   const currentMonth = format(new Date(), 'yyyy-MM');
-  const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlan[]>([]);
   const [showSalaryModal, setShowSalaryModal] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [editingBudgetCategory, setEditingBudgetCategory] = useState<Category | null>(null);
@@ -2019,10 +2006,7 @@ export function PlansPage() {
         <SalaryPlanModal
           month={selectedMonth}
           onClose={() => setShowSalaryModal(false)}
-          onSaved={plan => setMonthlyPlans(prev => {
-            const filtered = prev.filter(p => p.month !== plan.month);
-            return [...filtered, plan];
-          })}
+          onSaved={plan => upsertMonthlyPlan(plan)}
         />
       )}
       {editingBudgetCategory && (

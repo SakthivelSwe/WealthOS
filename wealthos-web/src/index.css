@@ -676,6 +676,7 @@ html, body {
 .col-span-5 { grid-column: span 5; }
 .col-span-4 { grid-column: span 4; }
 .col-span-3 { grid-column: span 3; }
+.col-span-full { grid-column: 1 / -1; }
 
 @media (max-width: 1200px) {
   .col-span-8 { grid-column: span 12; }
@@ -918,7 +919,9 @@ html, body {
   color: white;
 }
 
+.btn-xs { padding: 4px 8px; font-size: 0.72rem; border-radius: var(--radius-sm); }
 .btn-sm { padding: 6px 12px; font-size: 0.8rem; border-radius: var(--radius-sm); }
+.btn-md { padding: 10px 18px; font-size: 0.88rem; }
 .btn-lg { padding: 14px 28px; font-size: 1rem; border-radius: var(--radius-lg); }
 
 /* Badges */
@@ -938,6 +941,7 @@ html, body {
 .badge-rose { background: var(--neon-rose-glow); color: var(--neon-rose); border: 1px solid rgba(244, 63, 94, 0.3); }
 .badge-purple { background: var(--neon-purple-glow); color: var(--neon-purple); border: 1px solid rgba(168, 85, 247, 0.3); }
 .badge-amber { background: var(--neon-amber-glow); color: var(--neon-amber); border: 1px solid rgba(245, 158, 11, 0.3); }
+.badge-secondary { background: rgba(255, 255, 255, 0.08); color: var(--text-secondary); border: 1px solid rgba(255, 255, 255, 0.14); }
 
 /* Form Controls */
 .form-group {
@@ -1006,6 +1010,8 @@ select option {
   padding: 28px;
   width: 100%;
   max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px var(--border-subtle);
   animation: modal3dPop 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1102,6 +1108,13 @@ select option {
   border-top-color: var(--neon-cyan);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
+}
+
+svg.spinner {
+  width: auto;
+  height: auto;
+  border: none;
+  border-radius: 0;
 }
 
 @keyframes spin {

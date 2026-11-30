@@ -51,26 +51,31 @@ export function PaydayWizardModal({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [saving, setSaving] = useState(false);
 
-  const baselinePaise = financialProfile?.fixed_baseline_paise || 1771000;
+  const salaryPaise = salaryRupees * 100;
+  const baselinePaise = financialProfile?.fixed_baseline_paise || Math.round(salaryPaise * 0.55);
   const emiPaise = (financialProfile as any)?.current_total_emi_paise || (financialProfile as any)?.monthly_emi_paise || 0;
   const bufferPaise = financialProfile?.needs_buffer_paise || 150000;
+  const emergencyBalancePaise = useMemo(() => {
+    return accounts
+      .filter(a => !a.archived && (a.account_role === 'EMERGENCY_RESERVE' || a.type === 'SAVINGS'))
+      .reduce((sum, a) => sum + (a.current_balance_minor ?? a.opening_balance_minor ?? 0), 0);
+  }, [accounts]);
 
   // Run allocation
   const allocation = useMemo(() => {
-    const salaryPaise = salaryRupees * 100;
     return allocate({
       salaryPaise,
       framework: FRAMEWORKS[framework],
       baselinePaise,
       emiPaise,
-      emergencyBalancePaise: 0,
+      emergencyBalancePaise,
       emergencyTargetPaise: baselinePaise * 7,
       creepLock: creepLock,
       bufferPaise: bufferPaise,
       shiftPlayToLongTerm: false,
       daysInCycle: 30,
     });
-  }, [salaryRupees, framework, baselinePaise, emiPaise, creepLock, bufferPaise]);
+  }, [salaryPaise, framework, baselinePaise, emiPaise, emergencyBalancePaise, creepLock, bufferPaise]);
 
   const toggleChecklistItem = (key: string) => {
     setChecklist(prev => ({ ...prev, [key]: !prev[key] }));

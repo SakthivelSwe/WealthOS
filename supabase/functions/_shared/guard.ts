@@ -3,7 +3,21 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 export const MAX_BODY_BYTES = 32 * 1024;
 
-const JSON_HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+export const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+};
+
+const JSON_HEADERS = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+  ...CORS_HEADERS,
+};
+
+export function corsPreflight(): Response {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
+}
 
 export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });

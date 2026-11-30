@@ -153,18 +153,40 @@ export function AllocationSimulatorTab() {
         <div className="col-span-12 md:col-span-6" style={{ gridColumn: 'span 6' }}>
           <Tilt3DCard>
             <div className="cyber-card" style={{ padding: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Net Credited Salary (₹)</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '1.25rem', fontWeight: 900, color: 'var(--neon-emerald)' }}>
-                  ₹{formatIndian(salaryPaise / 100)}
-                </span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
+                <div>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'block' }}>Net Credited Salary (₹)</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--neon-emerald)' }}>
+                    ₹{formatIndian(salaryPaise / 100)}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="500"
+                  aria-label="Net Credited Salary in Rupees"
+                  value={salaryStr}
+                  onChange={e => setSalaryStr(e.target.value)}
+                  style={{
+                    width: 140,
+                    padding: '6px 10px',
+                    background: 'rgba(255,255,255,0.04)',
+                    border: '1px solid rgba(16,185,129,0.35)',
+                    borderRadius: 8,
+                    color: 'var(--neon-emerald)',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '1.1rem',
+                    fontWeight: 900,
+                    textAlign: 'right',
+                  }}
+                />
               </div>
               <input
                 type="range"
                 min="15000"
                 max="150000"
                 step="500"
-                value={salaryStr}
+                value={String(Math.min(150000, Math.max(15000, Math.round(salaryPaise / 100) || 15000)))}
                 onChange={e => setSalaryStr(e.target.value)}
                 style={{ width: '100%', accentColor: 'var(--neon-emerald)', cursor: 'pointer' }}
               />

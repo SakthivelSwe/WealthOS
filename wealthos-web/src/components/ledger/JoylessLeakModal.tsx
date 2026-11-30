@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { format, startOfMonth } from 'date-fns';
 import { useData } from '../../hooks/useData';
 import { formatMoney, type Transaction } from '../../types';
 import { X, ShieldAlert, HeartCrack, Sparkles, Check, Coffee, ShoppingBag, ArrowRight } from 'lucide-react';
@@ -13,7 +14,7 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
   const masked = settings?.mask_amounts || false;
 
   const activeCycle = salaryCycles[0] || null;
-  const cycleStartDate = activeCycle?.cycle_start_date || '2026-10-01';
+  const cycleStartDate = activeCycle?.cycle_start_date || format(startOfMonth(new Date()), 'yyyy-MM-dd');
 
   // Identify habit candidates in this cycle:
   // 1. Small scans <= ₹250
@@ -22,6 +23,7 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
   // 4. Any item already tagged as REGRET_LEAK
   const habitCandidates = useMemo(() => {
     return transactions.filter(t => {
+      if (t.deleted_at) return false;
       if (t.type !== 'EXPENSE') return false;
       if (t.local_date < cycleStartDate) return false;
 
@@ -39,14 +41,11 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
 
   // Tagging handler
   const handleTagTransaction = async (txn: Transaction, newTag: 'REGRET_LEAK' | 'PLANNED_WANT' | 'NEED') => {
-    const updated = {
-      ...txn,
+    await updateTransaction(txn.id, {
       spend_emotion_tag: newTag,
       need_want: newTag === 'NEED' ? 'NEED' : 'WANT',
       user_overridden: true,
-      updated_at: Date.now(),
-    };
-    await updateTransaction(txn.id, updated as any);
+    } as any);
   };
 
   // Metrics

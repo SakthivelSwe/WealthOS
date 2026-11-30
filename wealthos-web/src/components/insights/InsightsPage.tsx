@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useData } from '../../hooks/useData';
+import { useAuth } from '../../hooks/useAuth';
 import { formatMoney, getCategoryDisplayName } from '../../types';
 import { Tilt3DCard } from '../shared/Tilt3DCard';
 import { BehaviouralGuardrailsCard } from '../shared/BehaviouralGuardrailsCard';
@@ -28,7 +29,7 @@ import {
   CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import { format, subMonths, startOfMonth, endOfMonth, subWeeks, startOfWeek, endOfWeek } from 'date-fns';
-import { supabase } from '../../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
 const COLORS = [
   '#06b6d4', '#6366f1', '#10b981', '#f43f5e', '#f59e0b',
@@ -61,6 +62,7 @@ interface GroundingSource {
 
 export function InsightsPage() {
   const { transactions, categories, settings, accounts, salaryCycles, financialProfile, dailyUpiMeter } = useData();
+  const { isDemo } = useAuth();
   const currency = settings?.currency || 'INR';
   const masked = settings?.mask_amounts || false;
   const userCity = (settings as any)?.city || 'Chennai';
@@ -190,21 +192,23 @@ export function InsightsPage() {
   const discretionaryBudgetPaise = (activeCycle?.jar_amounts?.PLAY || activeCycle?.jar_amounts?.WANTS || Math.floor(salaryPaise * 0.2)) as number;
 
   const forensics = useMemo(() => {
-    const forensicItems = transactions.map(t => ({
-      id: t.id,
-      amountMinor: t.amount_minor,
-      type: t.type,
-      local_date: t.local_date,
-      merchant: t.merchant,
-      description: t.description,
-      category_id: t.category_id,
-      payment_method: t.payment_method,
-      paymentRail: (t as any).payment_rail || (t.description?.toUpperCase().includes('UPI') ? 'UPI_P2M' : 'NON_UPI'),
-      need_want: t.need_want,
-      spendEmotionTag: (t as any).spend_emotion_tag || (t.need_want === 'NEED' ? 'NEED' : 'PLANNED_WANT'),
-      jarBucket: (t as any).jar_bucket || null,
-      isRecurringMandate: (t as any).is_recurring_mandate || false,
-    }));
+    const forensicItems = transactions
+      .filter(t => !t.deleted_at)
+      .map(t => ({
+        id: t.id,
+        amountMinor: t.amount_minor,
+        type: t.type,
+        local_date: t.local_date,
+        merchant: t.merchant,
+        description: t.description,
+        category_id: t.category_id,
+        payment_method: t.payment_method,
+        paymentRail: (t as any).payment_rail || (t.description?.toUpperCase().includes('UPI') ? 'UPI_P2M' : 'NON_UPI'),
+        need_want: t.need_want,
+        spendEmotionTag: (t as any).spend_emotion_tag || (t.need_want === 'NEED' ? 'NEED' : 'PLANNED_WANT'),
+        jarBucket: (t as any).jar_bucket || null,
+        isRecurringMandate: (t as any).is_recurring_mandate || false,
+      }));
 
     return analyzeCycleForensics({
       transactions: forensicItems,
@@ -264,12 +268,40 @@ export function InsightsPage() {
       }));
   }, [forensics]);
 
+  const buildRuleObservations = () => {
+    const obs: string[] = [];
+    if (forensics.isVelocityAlertTriggered) {
+      obs.push(`Discretionary burn velocity reached ${forensics.sevenDayDiscretionaryBurnPct}% in the first 7 days (caution above 50%).`);
+    }
+    if (runwayMonths < 3) {
+      obs.push(`Emergency runway is ${runwayMonths} months. Target minimum 3 months baseline protection.`);
+    }
+    if (regretLeakPaise > 0) {
+      obs.push(`You flagged ₹${(regretLeakPaise / 100).toFixed(0)} in joyless regret spend. Review in month-end leak audit.`);
+    }
+    if (categoryBreakdown.length > 0) {
+      obs.push(`Largest spending outflow is ${categoryBreakdown[0].name} at ${categoryBreakdown[0].pct}% of recorded expenses.`);
+    }
+    return obs;
+  };
+
   // Execute AI Analysis via Edge Function 'ai-analyze'
   const runAiAnalysis = async (customMode?: 'coach' | 'market_pulse', customPrompt?: string) => {
     const modeToUse = customMode || aiMode;
     setAiLoading(true);
     setAiError('');
     setRuleObservations([]);
+
+    if (isDemo || !isSupabaseConfigured) {
+      const obs = buildRuleObservations();
+      setRuleObservations(obs);
+      setResultSource('rules-based');
+      if (obs.length === 0) {
+        setAiError('Demo / Offline mode active — your deterministic charts and rules remain active.');
+      }
+      setAiLoading(false);
+      return;
+    }
 
     const payload = {
       mode: modeToUse,
@@ -293,21 +325,7 @@ export function InsightsPage() {
       });
 
       if (error || !data || !data.data) {
-        // Honest deterministic fallback without fake confidence scores
-        const obs: string[] = [];
-        if (forensics.isVelocityAlertTriggered) {
-          obs.push(`Discretionary burn velocity reached ${forensics.sevenDayDiscretionaryBurnPct}% in the first 7 days (caution above 50%).`);
-        }
-        if (runwayMonths < 3) {
-          obs.push(`Emergency runway is ${runwayMonths} months. Target minimum 3 months baseline protection.`);
-        }
-        if (regretLeakPaise > 0) {
-          obs.push(`You flagged ₹${(regretLeakPaise / 100).toFixed(0)} in joyless regret spend. Review in month-end leak audit.`);
-        }
-        if (categoryBreakdown.length > 0) {
-          obs.push(`Largest spending outflow is ${categoryBreakdown[0].name} at ${categoryBreakdown[0].pct}% of recorded expenses.`);
-        }
-
+        const obs = buildRuleObservations();
         setRuleObservations(obs);
         setResultSource('rules-based');
         if (obs.length === 0) {
@@ -323,7 +341,12 @@ export function InsightsPage() {
         }
       }
     } catch (e: any) {
-      setAiError(e.message || 'AI service temporarily unavailable.');
+      const obs = buildRuleObservations();
+      setRuleObservations(obs);
+      setResultSource('rules-based');
+      if (obs.length === 0) {
+        setAiError(e?.message || 'AI service temporarily unavailable.');
+      }
     } finally {
       setAiLoading(false);
     }

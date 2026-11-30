@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { Mail, Lock, Eye, EyeOff, Loader2, Sparkles, KeyRound, CheckCircle2, UserPlus, Key } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Loader2, Sparkles, KeyRound, CheckCircle2, UserPlus } from 'lucide-react';
 
 export function LoginPage() {
   const { signInWithPassword, signUpWithPassword, loginAsDemo } = useAuth();
@@ -37,8 +37,10 @@ export function LoginPage() {
       setLoading(false);
       if (result.error) {
         setError(result.error.message);
-      } else {
+      } else if (result.hasSession) {
         setInfoMsg('Account created successfully! Welcome to WealthOS.');
+      } else {
+        setInfoMsg('Account created! Please check your email inbox to verify your address, then sign in.');
       }
     } else {
       const result = await signInWithPassword(cleanEmail, password);

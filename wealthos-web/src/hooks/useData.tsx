@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from './useAuth';
 import type {
   Account,
@@ -13,6 +13,7 @@ import type {
   UserSettings,
   AppNotification,
   Budget,
+  MonthlyPlan,
   SalaryCycle,
   UserFinancialProfile,
   SinkingFund,
@@ -67,6 +68,7 @@ interface DataContextType {
   chitFunds: ChitFund[];
   recurringTxns: RecurringTransaction[];
   budgets: Budget[];
+  monthlyPlans: MonthlyPlan[];
   settings: UserSettings | null;
   notifications: AppNotification[];
   salaryCycles: SalaryCycle[];
@@ -79,6 +81,7 @@ interface DataContextType {
   isSurvivalMode: boolean;
   survivalDailyCapPaise: number | null;
   isSalaryWindowActive: boolean;
+  cloudConnected: boolean;
   loading: boolean;
   refresh: () => Promise<void>;
   // CRUD operations
@@ -95,6 +98,7 @@ interface DataContextType {
   addChitFund: (chit: Omit<ChitFund, 'user_id'>) => Promise<void>;
   addRecurring: (rec: Omit<RecurringTransaction, 'user_id'>) => Promise<void>;
   addBudget: (budget: Omit<Budget, 'user_id'>) => Promise<void>;
+  upsertMonthlyPlan: (plan: Omit<MonthlyPlan, 'user_id'>) => Promise<void>;
   updateCategoryBudget: (categoryId: string, limitMinor: number | null) => Promise<void>;
   updateSettings: (updates: Partial<UserSettings>) => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
@@ -147,6 +151,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [chitFunds, setChitFunds] = useState<ChitFund[]>([]);
   const [recurringTxns, setRecurringTxns] = useState<RecurringTransaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlan[]>([]);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [salaryCycles, setSalaryCycles] = useState<SalaryCycle[]>([]);
@@ -154,6 +159,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [sinkingFunds, setSinkingFunds] = useState<SinkingFund[]>([]);
   const [mandates, setMandates] = useState<Mandate[]>([]);
   const [merchantRules, setMerchantRules] = useState<MerchantRule[]>([]);
+  const [cloudConnected, setCloudConnected] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const defaultFinancialProfile: UserFinancialProfile = useMemo(() => ({
@@ -256,121 +262,141 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setLocal('categories', cachedCats);
         setSettings(getLocal('settings', null));
         setNotifications(getLocal('notifications', []));
+        setMonthlyPlans(getLocal('monthlyPlans', []));
         setSalaryCycles(getLocal('salaryCycles', []));
         setFinancialProfile(getLocal('financialProfile', defaultFinancialProfile));
         setSinkingFunds(getLocal('sinkingFunds', []));
         setMandates(getLocal('mandates', []));
         setMerchantRules(getLocal('merchantRules', []));
       }
+      setCloudConnected(false);
       setLoading(false);
       return;
     }
 
     // REAL USER PATH: load from cloud, or start completely clean starting today
     let supabaseLoaded = false;
-    try {
-      const [
-        accts, txns, entries, cats, gls, dts, chts, recs, bdgs, sttgs, notifs,
-        cycles, profile, funds, mnds, rules
-      ] = await Promise.allSettled([
-        supabase.from('user_accounts').select('*').eq('user_id', userId).eq('archived', false).order('name'),
-        supabase.from('user_transactions').select('*').eq('user_id', userId).is('deleted_at', null).order('local_date', { ascending: false }).limit(500),
-        supabase.from('user_journal_entries').select('*').eq('user_id', userId),
-        supabase.from('user_categories').select('*').eq('user_id', userId).eq('archived', false).order('sort_order'),
-        supabase.from('user_goals').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
-        supabase.from('user_debts').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
-        supabase.from('user_chit_funds').select('*').eq('user_id', userId).eq('active', true).order('created_at', { ascending: false }),
-        supabase.from('user_recurring_transactions').select('*').eq('user_id', userId).eq('active', true).order('next_run_date'),
-        supabase.from('user_budgets').select('*').eq('user_id', userId).eq('active', true),
-        supabase.from('user_settings').select('*').eq('user_id', userId).single(),
-        supabase.from('user_notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
-        supabase.from('salary_cycles').select('*').eq('user_id', userId).order('cycle_start_date', { ascending: false }),
-        supabase.from('user_financial_profiles').select('*').eq('user_id', userId).single(),
-        supabase.from('sinking_funds').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
-        supabase.from('mandates').select('*').eq('user_id', userId).eq('active', true).order('next_deduction_date'),
-        supabase.from('merchant_rules').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
-      ]);
+    let loadedCatsCount = 0;
+    let hasLoadedSettings = false;
+    let hasLoadedProfile = false;
+    let loadedNotifsCount = 0;
 
-      if (accts.status === 'fulfilled' && accts.value.data) {
-        setAccounts(accts.value.data);
-        setLocal('accounts', accts.value.data);
-        supabaseLoaded = true;
-      }
-      if (txns.status === 'fulfilled' && txns.value.data) {
-        const normalizedTxns = txns.value.data.map(t => t.category_id === 'cat_salary' ? { ...t, category_id: 'cat_income_0' } : t);
-        setTransactions(normalizedTxns);
-        setLocal('transactions', normalizedTxns);
-        supabaseLoaded = true;
-      }
-      if (entries.status === 'fulfilled' && entries.value.data) {
-        const normalizedEntries = entries.value.data.map(e => e.category_id === 'cat_salary' ? { ...e, category_id: 'cat_income_0' } : e);
-        setJournalEntries(normalizedEntries);
-        setLocal('journalEntries', normalizedEntries);
-      }
-      if (gls.status === 'fulfilled' && gls.value.data) {
-        setGoals(gls.value.data);
-        setLocal('goals', gls.value.data);
-      }
-      if (dts.status === 'fulfilled' && dts.value.data) {
-        setDebts(dts.value.data);
-        setLocal('debts', dts.value.data);
-      }
-      if (chts.status === 'fulfilled' && chts.value.data) {
-        setChitFunds(chts.value.data);
-        setLocal('chitFunds', chts.value.data);
-      }
-      if (recs.status === 'fulfilled' && recs.value.data) {
-        setRecurringTxns(recs.value.data);
-        setLocal('recurringTxns', recs.value.data);
-      }
-      if (bdgs.status === 'fulfilled' && bdgs.value.data) {
-        setBudgets(bdgs.value.data);
-        setLocal('budgets', bdgs.value.data);
-      }
-      if (sttgs.status === 'fulfilled' && sttgs.value.data) {
-        setSettings(sttgs.value.data);
-        setLocal('settings', sttgs.value.data);
-      }
-      if (notifs.status === 'fulfilled' && notifs.value.data) {
-        setNotifications(notifs.value.data);
-        setLocal('notifications', notifs.value.data);
-      }
-      if (cats.status === 'fulfilled' && cats.value.data && cats.value.data.length > 0) {
-        const sanitized = sanitizeCategories(cats.value.data);
-        const savedBudgets = getLocal<Record<string, number>>('category_budgets', {});
-        const mergedCats = sanitized.map(c => ({
-          ...c,
-          budget_limit_minor: savedBudgets[c.id] ?? (c as any).budget_limit_minor ?? null,
-        }));
-        setCategories(mergedCats);
-        setLocal('categories', mergedCats);
-        if (cats.value.data.some(c => c.id === 'cat_salary') && cats.value.data.some(c => c.id === 'cat_income_0')) {
-          supabase.from('user_categories').delete().eq('id', 'cat_salary').eq('user_id', userId).then(() => {}, () => {});
+    if (isSupabaseConfigured) {
+      try {
+        const [
+          accts, txns, entries, cats, gls, dts, chts, recs, bdgs, sttgs, notifs,
+          cycles, profile, funds, mnds, rules, plans
+        ] = await Promise.allSettled([
+          supabase.from('user_accounts').select('*').eq('user_id', userId).eq('archived', false).order('name'),
+          supabase.from('user_transactions').select('*').eq('user_id', userId).is('deleted_at', null).order('local_date', { ascending: false }).limit(500),
+          supabase.from('user_journal_entries').select('*').eq('user_id', userId),
+          supabase.from('user_categories').select('*').eq('user_id', userId).eq('archived', false).order('sort_order'),
+          supabase.from('user_goals').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
+          supabase.from('user_debts').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
+          supabase.from('user_chit_funds').select('*').eq('user_id', userId).eq('active', true).order('created_at', { ascending: false }),
+          supabase.from('user_recurring_transactions').select('*').eq('user_id', userId).eq('active', true).order('next_run_date'),
+          supabase.from('user_budgets').select('*').eq('user_id', userId).eq('active', true),
+          supabase.from('user_settings').select('*').eq('user_id', userId).single(),
+          supabase.from('user_notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
+          supabase.from('salary_cycles').select('*').eq('user_id', userId).order('cycle_start_date', { ascending: false }),
+          supabase.from('user_financial_profiles').select('*').eq('user_id', userId).single(),
+          supabase.from('sinking_funds').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
+          supabase.from('mandates').select('*').eq('user_id', userId).eq('active', true).order('next_deduction_date'),
+          supabase.from('merchant_rules').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+          supabase.from('user_monthly_plans').select('*').eq('user_id', userId).order('month', { ascending: false }),
+        ]);
+
+        if (accts.status === 'fulfilled' && accts.value.data) {
+          setAccounts(accts.value.data);
+          setLocal('accounts', accts.value.data);
+          supabaseLoaded = true;
         }
+        if (txns.status === 'fulfilled' && txns.value.data) {
+          const normalizedTxns = txns.value.data.map(t => t.category_id === 'cat_salary' ? { ...t, category_id: 'cat_income_0' } : t);
+          setTransactions(normalizedTxns);
+          setLocal('transactions', normalizedTxns);
+          supabaseLoaded = true;
+        }
+        if (entries.status === 'fulfilled' && entries.value.data) {
+          const normalizedEntries = entries.value.data.map(e => e.category_id === 'cat_salary' ? { ...e, category_id: 'cat_income_0' } : e);
+          setJournalEntries(normalizedEntries);
+          setLocal('journalEntries', normalizedEntries);
+        }
+        if (gls.status === 'fulfilled' && gls.value.data) {
+          setGoals(gls.value.data);
+          setLocal('goals', gls.value.data);
+        }
+        if (dts.status === 'fulfilled' && dts.value.data) {
+          setDebts(dts.value.data);
+          setLocal('debts', dts.value.data);
+        }
+        if (chts.status === 'fulfilled' && chts.value.data) {
+          setChitFunds(chts.value.data);
+          setLocal('chitFunds', chts.value.data);
+        }
+        if (recs.status === 'fulfilled' && recs.value.data) {
+          setRecurringTxns(recs.value.data);
+          setLocal('recurringTxns', recs.value.data);
+        }
+        if (bdgs.status === 'fulfilled' && bdgs.value.data) {
+          setBudgets(bdgs.value.data);
+          setLocal('budgets', bdgs.value.data);
+        }
+        if (sttgs.status === 'fulfilled' && sttgs.value.data) {
+          setSettings(sttgs.value.data);
+          setLocal('settings', sttgs.value.data);
+          hasLoadedSettings = true;
+        }
+        if (notifs.status === 'fulfilled' && notifs.value.data) {
+          setNotifications(notifs.value.data);
+          setLocal('notifications', notifs.value.data);
+          loadedNotifsCount = notifs.value.data.length;
+        }
+        if (cats.status === 'fulfilled' && cats.value.data && cats.value.data.length > 0) {
+          const sanitized = sanitizeCategories(cats.value.data);
+          const savedBudgets = getLocal<Record<string, number>>('category_budgets', {});
+          const mergedCats = sanitized.map(c => ({
+            ...c,
+            budget_limit_minor: savedBudgets[c.id] ?? (c as any).budget_limit_minor ?? null,
+          }));
+          setCategories(mergedCats);
+          setLocal('categories', mergedCats);
+          loadedCatsCount = mergedCats.length;
+          if (cats.value.data.some(c => c.id === 'cat_salary') && cats.value.data.some(c => c.id === 'cat_income_0')) {
+            supabase.from('user_categories').delete().eq('id', 'cat_salary').eq('user_id', userId).then(() => {}, () => {});
+          }
+        }
+        if (cycles.status === 'fulfilled' && cycles.value.data) {
+          setSalaryCycles(cycles.value.data);
+          setLocal('salaryCycles', cycles.value.data);
+        }
+        if (profile.status === 'fulfilled' && profile.value.data) {
+          setFinancialProfile(profile.value.data);
+          setLocal('financialProfile', profile.value.data);
+          hasLoadedProfile = true;
+        }
+        if (funds.status === 'fulfilled' && funds.value.data) {
+          setSinkingFunds(funds.value.data);
+          setLocal('sinkingFunds', funds.value.data);
+        }
+        if (mnds.status === 'fulfilled' && mnds.value.data) {
+          setMandates(mnds.value.data);
+          setLocal('mandates', mnds.value.data);
+        }
+        if (rules.status === 'fulfilled' && rules.value.data) {
+          setMerchantRules(rules.value.data);
+          setLocal('merchantRules', rules.value.data);
+        }
+        if (plans.status === 'fulfilled' && plans.value.data) {
+          setMonthlyPlans(plans.value.data);
+          setLocal('monthlyPlans', plans.value.data);
+        }
+      } catch (err) {
+        console.warn('Supabase fetch notice, falling back to local storage:', err);
       }
-      if (cycles.status === 'fulfilled' && cycles.value.data) {
-        setSalaryCycles(cycles.value.data);
-        setLocal('salaryCycles', cycles.value.data);
-      }
-      if (profile.status === 'fulfilled' && profile.value.data) {
-        setFinancialProfile(profile.value.data);
-        setLocal('financialProfile', profile.value.data);
-      }
-      if (funds.status === 'fulfilled' && funds.value.data) {
-        setSinkingFunds(funds.value.data);
-        setLocal('sinkingFunds', funds.value.data);
-      }
-      if (mnds.status === 'fulfilled' && mnds.value.data) {
-        setMandates(mnds.value.data);
-        setLocal('mandates', mnds.value.data);
-      }
-      if (rules.status === 'fulfilled' && rules.value.data) {
-        setMerchantRules(rules.value.data);
-        setLocal('merchantRules', rules.value.data);
-      }
-    } catch (err) {
-      console.warn('Supabase fetch notice, falling back to local storage:', err);
     }
+
+    setCloudConnected(supabaseLoaded);
 
     // Default categories & settings fallback
     const defaultCategories = SEED_CATEGORIES.map(c => ({ ...c, user_id: userId }));
@@ -421,6 +447,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setChitFunds(getLocal('chitFunds', []));
       setRecurringTxns(getLocal('recurringTxns', []));
       setBudgets(getLocal('budgets', []));
+      setMonthlyPlans(getLocal('monthlyPlans', []));
       const cachedCats = sanitizeCategories(getLocal('categories', defaultCategories));
       setCategories(cachedCats);
       setLocal('categories', cachedCats);
@@ -433,49 +460,39 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setMerchantRules(getLocal('merchantRules', []));
     } else {
       // Supabase is active: Ensure default categories, settings, profile and welcome notification if new
-      setCategories(prev => {
-        const sanitized = sanitizeCategories(prev);
-        if (sanitized.length === 0) {
-          const seeded = sanitizeCategories(defaultCategories);
-          setLocal('categories', seeded);
-          supabase.from('user_categories').upsert(seeded).then(() => {}, () => {});
-          return seeded;
-        }
-        setLocal('categories', sanitized);
-        return sanitized;
-      });
-      setSettings(prev => {
-        if (!prev) {
-          setLocal('settings', defaultSettings);
-          supabase.from('user_settings').upsert(defaultSettings).then(() => {}, () => {});
-          return defaultSettings;
-        }
-        return prev;
-      });
-      setFinancialProfile(prev => {
-        if (!prev) {
-          setLocal('financialProfile', defaultFinancialProfile);
-          supabase.from('user_financial_profiles').upsert(defaultFinancialProfile).then(() => {}, () => {});
-          return defaultFinancialProfile;
-        }
-        return prev;
-      });
-      setNotifications(prev => {
-        if (prev.length === 0) {
-          setLocal('notifications', [welcomeNotification]);
-          return [welcomeNotification];
-        }
-        return prev;
-      });
+      if (loadedCatsCount === 0) {
+        const seeded = sanitizeCategories(defaultCategories);
+        setCategories(seeded);
+        setLocal('categories', seeded);
+        supabase.from('user_categories').upsert(seeded).then(() => {}, () => {});
+      }
+      if (!hasLoadedSettings) {
+        setSettings(defaultSettings);
+        setLocal('settings', defaultSettings);
+        supabase.from('user_settings').upsert(defaultSettings).then(() => {}, () => {});
+      }
+      if (!hasLoadedProfile) {
+        setFinancialProfile(defaultFinancialProfile);
+        setLocal('financialProfile', defaultFinancialProfile);
+        supabase.from('user_financial_profiles').upsert(defaultFinancialProfile).then(() => {}, () => {});
+      }
+      if (loadedNotifsCount === 0) {
+        setNotifications([welcomeNotification]);
+        setLocal('notifications', [welcomeNotification]);
+      }
     }
 
     setLoading(false);
-  }, [userId, isDemo, user, defaultFinancialProfile, getLocal, setLocal]);
+  }, [userId, isDemo, user?.id, user?.email, user?.phone, user?.user_metadata?.name, defaultFinancialProfile, getLocal, setLocal]);
 
-  // Subscribe to real-time changes
+  // Subscribe to real-time changes only when authenticated with Supabase
   useEffect(() => {
     if (!userId) return;
     fetchAll();
+
+    if (isDemo || !isSupabaseConfigured || userId === 'guest_user') {
+      return;
+    }
 
     try {
       const channel = supabase.channel(`user-sync-${userId}`)
@@ -489,6 +506,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sinking_funds', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'mandates', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'merchant_rules', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'user_monthly_plans', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .subscribe((status) => {
           console.log('[Supabase Realtime] Channel status:', status);
         });
@@ -497,7 +515,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Realtime subscription not active:', e);
     }
-  }, [userId, fetchAll]);
+  }, [userId, isDemo, fetchAll]);
 
   // CRUD operations
   const addAccount = useCallback(async (account: Omit<Account, 'user_id'>) => {
@@ -507,6 +525,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('accounts', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_accounts').insert(newAccount);
       if (error) {
@@ -515,7 +534,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Saved to local storage, cloud sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const updateAccount = useCallback(async (id: string, updates: Partial<Account>) => {
     setAccounts(prev => {
@@ -523,6 +542,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('accounts', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_accounts').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) {
@@ -531,7 +551,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Updated in local storage, cloud sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const deleteAccount = useCallback(async (id: string) => {
     setAccounts(prev => {
@@ -539,6 +559,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('accounts', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_accounts').update({ archived: true, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) {
@@ -547,7 +568,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Deleted locally, cloud sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addTransaction = useCallback(async (txn: Omit<Transaction, 'user_id'>, entries: Omit<JournalEntry, 'user_id'>[]) => {
     const newTxn: Transaction = { ...txn, user_id: userId };
@@ -566,6 +587,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       });
     }
 
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error: txnErr } = await supabase.from('user_transactions').insert(newTxn);
       if (txnErr) {
@@ -580,7 +602,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Transaction stored locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const updateTransaction = useCallback(async (id: string, updates: Partial<Transaction>, entries?: Omit<JournalEntry, 'user_id'>[]) => {
     setTransactions(prev => {
@@ -599,6 +621,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       });
     }
 
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error: txnErr } = await supabase.from('user_transactions').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (txnErr) {
@@ -629,7 +652,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Transaction updated locally, cloud sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const deleteTransaction = useCallback(async (id: string) => {
     setTransactions(prev => {
@@ -642,6 +665,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('journalEntries', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error: txnErr } = await supabase.from('user_transactions').update({ deleted_at: Date.now(), updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (txnErr) {
@@ -654,7 +678,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Transaction deleted locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addGoal = useCallback(async (goal: Omit<Goal, 'user_id'>) => {
     const newGoal: Goal = { ...goal, user_id: userId };
@@ -663,13 +687,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('goals', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_goals').insert(newGoal);
       if (error) console.warn('Supabase insert goal error:', error.message);
     } catch (e) {
       console.warn('Goal saved locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const updateGoal = useCallback(async (id: string, updates: Partial<Goal>) => {
     setGoals(prev => {
@@ -677,13 +702,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('goals', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_goals').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase update goal error:', error.message);
     } catch (e) {
       console.warn('Goal updated locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addDebt = useCallback(async (debt: Omit<Debt, 'user_id'>) => {
     const newDebt: Debt = { ...debt, user_id: userId };
@@ -692,13 +718,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('debts', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_debts').insert(newDebt);
       if (error) console.warn('Supabase insert debt error:', error.message);
     } catch (e) {
       console.warn('Debt saved locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const updateDebt = useCallback(async (id: string, updates: Partial<Debt>) => {
     setDebts(prev => {
@@ -706,13 +733,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('debts', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_debts').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase update debt error:', error.message);
     } catch (e) {
       console.warn('Debt updated locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addChitFund = useCallback(async (chit: Omit<ChitFund, 'user_id'>) => {
     const newChit: ChitFund = { ...chit, user_id: userId };
@@ -721,13 +749,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('chitFunds', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_chit_funds').insert(newChit);
       if (error) console.warn('Supabase insert chit fund error:', error.message);
     } catch (e) {
       console.warn('Chit fund saved locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addRecurring = useCallback(async (rec: Omit<RecurringTransaction, 'user_id'>) => {
     const newRec: RecurringTransaction = { ...rec, user_id: userId };
@@ -736,13 +765,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('recurringTxns', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_recurring_transactions').insert(newRec);
       if (error) console.warn('Supabase insert recurring txn error:', error.message);
     } catch (e) {
       console.warn('Recurring txn saved locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addBudget = useCallback(async (budget: Omit<Budget, 'user_id'>) => {
     const newBudget: Budget = { ...budget, user_id: userId };
@@ -751,13 +781,31 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('budgets', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_budgets').insert(newBudget);
       if (error) console.warn('Supabase insert budget error:', error.message);
     } catch (e) {
       console.warn('Budget saved locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
+
+  const upsertMonthlyPlan = useCallback(async (plan: Omit<MonthlyPlan, 'user_id'>) => {
+    const newPlan: MonthlyPlan = { ...plan, user_id: userId };
+    setMonthlyPlans(prev => {
+      const filtered = prev.filter(p => p.month !== newPlan.month);
+      const updated = [newPlan, ...filtered].sort((a, b) => b.month.localeCompare(a.month));
+      setLocal('monthlyPlans', updated);
+      return updated;
+    });
+    if (isDemo || !isSupabaseConfigured) return;
+    try {
+      const { error } = await supabase.from('user_monthly_plans').upsert(newPlan);
+      if (error) console.warn('Supabase upsert monthly plan error:', error.message);
+    } catch (e) {
+      console.warn('Monthly plan saved locally:', e);
+    }
+  }, [userId, isDemo, setLocal]);
 
   const updateCategoryBudget = useCallback(async (categoryId: string, limitMinor: number | null) => {
     const savedBudgets = getLocal<Record<string, number>>('category_budgets', {});
@@ -804,13 +852,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('settings', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_settings').upsert({ ...updates, user_id: userId, updated_at: Date.now() });
       if (error) console.warn('Supabase upsert settings error:', error.message);
     } catch (e) {
       console.warn('Settings updated locally:', e);
     }
-  }, [userId, user?.phone, setLocal]);
+  }, [userId, isDemo, user?.phone, setLocal]);
 
   const markNotificationRead = useCallback(async (id: string) => {
     setNotifications(prev => {
@@ -818,13 +867,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('notifications', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_notifications').update({ read: true }).eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase mark notification read error:', error.message);
     } catch (e) {
       console.warn('Notification marked read locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const markAllNotificationsRead = useCallback(async () => {
     setNotifications(prev => {
@@ -832,13 +882,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('notifications', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('user_notifications').update({ read: true }).eq('user_id', userId).eq('read', false);
       if (error) console.warn('Supabase mark all notifications read error:', error.message);
     } catch (e) {
       console.warn('All notifications marked read locally:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   // Phase 4 CRUD operations (§4.1 - §4.7)
   const addSalaryCycle = useCallback(async (cycle: Omit<SalaryCycle, 'user_id'>) => {
@@ -849,13 +900,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('salaryCycles', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('salary_cycles').upsert(newCycle);
       if (error) console.warn('Supabase upsert salary_cycle failed:', error.message);
     } catch (e) {
       console.warn('Salary cycle saved locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const updateFinancialProfile = useCallback(async (updates: Partial<UserFinancialProfile>) => {
     setFinancialProfile(prev => {
@@ -869,6 +921,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('financialProfile', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const profileRow = {
         ...(financialProfile || defaultFinancialProfile),
@@ -881,7 +934,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn('Financial profile saved locally, sync pending:', e);
     }
-  }, [userId, financialProfile, defaultFinancialProfile, setLocal]);
+  }, [userId, isDemo, financialProfile, defaultFinancialProfile, setLocal]);
 
   const addSinkingFund = useCallback(async (fund: Omit<SinkingFund, 'user_id'>) => {
     const newFund: SinkingFund = { ...fund, user_id: userId };
@@ -890,13 +943,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('sinkingFunds', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('sinking_funds').insert(newFund);
       if (error) console.warn('Supabase insert sinking_fund failed:', error.message);
     } catch (e) {
       console.warn('Sinking fund saved locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const updateSinkingFund = useCallback(async (id: string, updates: Partial<SinkingFund>) => {
     setSinkingFunds(prev => {
@@ -904,13 +958,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('sinkingFunds', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('sinking_funds').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase update sinking_fund failed:', error.message);
     } catch (e) {
       console.warn('Sinking fund updated locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const deleteSinkingFund = useCallback(async (id: string) => {
     setSinkingFunds(prev => {
@@ -918,13 +973,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('sinkingFunds', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('sinking_funds').update({ archived: true, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase delete sinking_fund failed:', error.message);
     } catch (e) {
       console.warn('Sinking fund archived locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addMandate = useCallback(async (mandate: Omit<Mandate, 'user_id'>) => {
     const newMandate: Mandate = { ...mandate, user_id: userId };
@@ -933,13 +989,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('mandates', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('mandates').insert(newMandate);
       if (error) console.warn('Supabase insert mandate failed:', error.message);
     } catch (e) {
       console.warn('Mandate saved locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const updateMandate = useCallback(async (id: string, updates: Partial<Mandate>) => {
     setMandates(prev => {
@@ -947,13 +1004,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('mandates', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('mandates').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase update mandate failed:', error.message);
     } catch (e) {
       console.warn('Mandate updated locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const deleteMandate = useCallback(async (id: string) => {
     setMandates(prev => {
@@ -961,13 +1019,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('mandates', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('mandates').update({ active: false, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase delete mandate failed:', error.message);
     } catch (e) {
       console.warn('Mandate deactivated locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const addMerchantRule = useCallback(async (rule: Omit<MerchantRule, 'user_id'>) => {
     const newRule: MerchantRule = { ...rule, user_id: userId };
@@ -976,13 +1035,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('merchantRules', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('merchant_rules').insert(newRule);
       if (error) console.warn('Supabase insert merchant_rule failed:', error.message);
     } catch (e) {
       console.warn('Merchant rule saved locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   const deleteMerchantRule = useCallback(async (id: string) => {
     setMerchantRules(prev => {
@@ -990,13 +1050,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('merchantRules', updated);
       return updated;
     });
+    if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('merchant_rules').delete().eq('id', id).eq('user_id', userId);
       if (error) console.warn('Supabase delete merchant_rule failed:', error.message);
     } catch (e) {
       console.warn('Merchant rule deleted locally, sync pending:', e);
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   // Reactive state computations (§5.3 - §5.5)
   const activeCycle = useMemo(() => {
@@ -1263,6 +1324,40 @@ export function DataProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      const localCount = incomingAccounts.length + incomingTxns.length + dedupedEntries.length +
+        incomingGoals.length + incomingDebts.length + incomingChits.length +
+        incomingRecs.length + incomingBudgets.length + incomingCategories.length +
+        incomingCycles.length + incomingFunds.length + incomingMandates.length + incomingRules.length +
+        (incomingProfile ? 1 : 0) + (incomingSettings ? 1 : 0);
+
+      if (isDemo || !isSupabaseConfigured) {
+        return {
+          success: localCount > 0,
+          partialSuccess: false,
+          localCount,
+          cloudSyncedCount: 0,
+          cloudFailedCount: 0,
+          errors: [],
+          entityCounts: {
+            accounts: incomingAccounts.length,
+            transactions: incomingTxns.length,
+            journalEntries: dedupedEntries.length,
+            categories: incomingCategories.length,
+            goals: incomingGoals.length,
+            debts: incomingDebts.length,
+            chits: incomingChits.length,
+            recurring: incomingRecs.length,
+            budgets: incomingBudgets.length,
+            settings: Boolean(incomingSettings),
+            salaryCycles: incomingCycles.length,
+            financialProfile: incomingProfile ? true : undefined,
+            sinkingFunds: incomingFunds.length,
+            mandates: incomingMandates.length,
+            merchantRules: incomingRules.length,
+          },
+        };
+      }
+
       // ---- Cloud upsert: track failures per entity ----
       const tryUpsert = async (table: string, rows: any[], label: string) => {
         if (rows.length === 0) return;
@@ -1330,12 +1425,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const localCount = incomingAccounts.length + incomingTxns.length + dedupedEntries.length +
-        incomingGoals.length + incomingDebts.length + incomingChits.length +
-        incomingRecs.length + incomingBudgets.length + incomingCategories.length +
-        incomingCycles.length + incomingFunds.length + incomingMandates.length + incomingRules.length +
-        (incomingProfile ? 1 : 0) + (incomingSettings ? 1 : 0);
-
       const hasCloudFailures = errors.length > 0;
 
       return {
@@ -1378,11 +1467,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
         },
       };
     }
-  }, [userId, setLocal]);
+  }, [userId, isDemo, setLocal]);
 
   return (
     <DataContext.Provider value={{
-      accounts,
+      accounts: computedAccounts,
       transactions,
       journalEntries,
       categories,
@@ -1391,6 +1480,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       chitFunds,
       recurringTxns,
       budgets,
+      monthlyPlans,
       settings,
       notifications,
       salaryCycles,
@@ -1403,6 +1493,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       isSurvivalMode,
       survivalDailyCapPaise,
       isSalaryWindowActive,
+      cloudConnected,
       loading,
       refresh: fetchAll,
       addAccount,
@@ -1418,6 +1509,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       addChitFund,
       addRecurring,
       addBudget,
+      upsertMonthlyPlan,
       updateCategoryBudget,
       updateSettings,
       markNotificationRead,

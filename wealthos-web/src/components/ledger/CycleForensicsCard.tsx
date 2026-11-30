@@ -37,29 +37,42 @@ export function CycleForensicsCard({ onOpenJoylessReview }: CycleForensicsCardPr
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   }, [activeCycle]);
 
-  const salaryPaise = activeCycle?.salary_paise || 3220000; // default ₹32,200 if not set
+  const salaryPaise = useMemo(() => {
+    if (activeCycle?.salary_paise && activeCycle.salary_paise > 0) {
+      return activeCycle.salary_paise;
+    }
+    const cycleIncome = transactions
+      .filter(t => !t.deleted_at && t.type === 'INCOME' && t.local_date >= cycleStartDate)
+      .reduce((sum, t) => sum + t.amount_minor, 0);
+    if (cycleIncome > 0) return cycleIncome;
+    if (settings?.basis_income_minor && settings.basis_income_minor > 0) {
+      return settings.basis_income_minor;
+    }
+    return 3220000; // fallback ₹32,200 if not set
+  }, [activeCycle, transactions, cycleStartDate, settings]);
 
   // Run full cycle forensics
   const forensics = useMemo(() => {
-    // Map transactions to forensic items
-    const forensicItems = transactions.map(t => ({
-      id: t.id,
-      amountMinor: t.amount_minor,
-      type: t.type,
-      local_date: t.local_date,
-      merchant: t.merchant,
-      description: t.description,
-      category_id: t.category_id,
-      payment_method: t.payment_method,
-      paymentRail: (t as any).payment_rail || (t.description?.toUpperCase().includes('UPI') ? 'UPI_P2M' : 'NON_UPI'),
-      need_want: t.need_want,
-      spendEmotionTag: (t as any).spend_emotion_tag || (t.need_want === 'NEED' ? 'NEED' : 'PLANNED_WANT'),
-      jarBucket: (t as any).jar_bucket || null,
-      isRecurringMandate: (t as any).is_recurring_mandate || false,
-    }));
+    // Map active (non-deleted) transactions to forensic items
+    const forensicItems = transactions
+      .filter(t => !t.deleted_at)
+      .map(t => ({
+        id: t.id,
+        amountMinor: t.amount_minor,
+        type: t.type,
+        local_date: t.local_date,
+        merchant: t.merchant,
+        description: t.description,
+        category_id: t.category_id,
+        payment_method: t.payment_method,
+        paymentRail: (t as any).payment_rail || (t.description?.toUpperCase().includes('UPI') ? 'UPI_P2M' : 'NON_UPI'),
+        need_want: t.need_want,
+        spendEmotionTag: (t as any).spend_emotion_tag || (t.need_want === 'NEED' ? 'NEED' : 'PLANNED_WANT'),
+        jarBucket: (t as any).jar_bucket || null,
+        isRecurringMandate: (t as any).is_recurring_mandate || false,
+      }));
 
-    // Opening balance default: salary + buffer or specified in cycle
-    const opening = activeCycle?.salary_paise ? (activeCycle.salary_paise + 500000) : 3720000;
+    const opening = salaryPaise;
     const discretionary = activeCycle?.jar_amounts?.PLAY || activeCycle?.jar_amounts?.WANTS || Math.floor(salaryPaise * 0.1);
 
     return analyzeCycleForensics({
