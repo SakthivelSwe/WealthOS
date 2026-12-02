@@ -1,9 +1,73 @@
 /// <reference types="vite/client" />
 import { createClient } from '@supabase/supabase-js';
 
+export const RUNTIME_SUPABASE_CONFIG_KEY = 'wealthos_custom_supabase_v1';
+export const DEFAULT_SUPABASE_URL = 'https://zahzagnindkkttdpmqii.supabase.co';
+
+export interface RuntimeSupabaseConfig {
+  url: string;
+  anonKey: string;
+}
+
+/** Reads an optional user-configured Supabase URL + anon key override from localStorage. */
+export function getRuntimeSupabaseConfig(): RuntimeSupabaseConfig | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(RUNTIME_SUPABASE_CONFIG_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const url = typeof parsed?.url === 'string' ? parsed.url.trim().replace(/\/+$/, '') : '';
+    const anonKey = typeof parsed?.anonKey === 'string' ? parsed.anonKey.trim() : '';
+    if (!url || !anonKey) return null;
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return null;
+    return { url: u.origin, anonKey };
+  } catch {
+    return null;
+  }
+}
+
+/** Saves a validated HTTPS Supabase project URL + anon key override to localStorage. */
+export function setRuntimeSupabaseConfig(url: string, anonKey: string): RuntimeSupabaseConfig {
+  const cleanedUrl = url.trim().replace(/\/+$/, '');
+  const cleanedKey = anonKey.trim();
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(cleanedUrl);
+  } catch {
+    throw new Error('Please enter a valid Supabase URL (e.g. https://your-project.supabase.co).');
+  }
+  if (parsedUrl.protocol !== 'https:') {
+    throw new Error('Supabase URL must start with https://.');
+  }
+  if (!cleanedKey) {
+    throw new Error('Supabase anon public key is required.');
+  }
+  const config: RuntimeSupabaseConfig = { url: parsedUrl.origin, anonKey: cleanedKey };
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.setItem(RUNTIME_SUPABASE_CONFIG_KEY, JSON.stringify(config));
+    // Clear previous project's auth tokens so the new project starts with a clean session
+    Object.keys(window.localStorage)
+      .filter(k => k.startsWith('sb-') && k.endsWith('-auth-token'))
+      .forEach(k => window.localStorage.removeItem(k));
+  }
+  return config;
+}
+
+/** Clears any runtime Supabase server override and returns to the build-time configuration. */
+export function clearRuntimeSupabaseConfig(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.removeItem(RUNTIME_SUPABASE_CONFIG_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 const env = import.meta.env;
-const SUPABASE_URL = env?.VITE_SUPABASE_URL || 'https://zahzagnindkkttdpmqii.supabase.co';
-const SUPABASE_ANON_KEY = env?.VITE_SUPABASE_ANON_KEY;
+const runtimeConfig = getRuntimeSupabaseConfig();
+const SUPABASE_URL = runtimeConfig?.url || env?.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL;
+const SUPABASE_ANON_KEY = runtimeConfig?.anonKey || env?.VITE_SUPABASE_ANON_KEY;
 
 if (!SUPABASE_ANON_KEY) {
   if (env?.PROD) {
@@ -139,6 +203,14 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY || 'unconfi
 });
 
 export const SUPABASE_URL_VALUE = SUPABASE_URL;
+export const SUPABASE_HOST_LABEL = (() => {
+  try {
+    return new URL(SUPABASE_URL).hostname;
+  } catch {
+    return SUPABASE_URL;
+  }
+})();
+export const hasCustomSupabaseConfig = Boolean(runtimeConfig);
 
 /** True only when we have a real non-empty anon key configured. */
 export const isSupabaseConfigured = Boolean(SUPABASE_ANON_KEY);

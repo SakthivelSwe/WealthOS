@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
-import { supabase, clearStaleSupabaseSessions, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, clearStaleSupabaseSessions, isSupabaseConfigured, SUPABASE_HOST_LABEL } from '../lib/supabase';
 import type { Session, User } from '@supabase/supabase-js';
 
 interface AuthContextType {
@@ -264,6 +264,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: new Error('Unable to verify OTP. Please request a new code.') };
   }, [isDemoFallback, demoPendingPhone]);
 
+  const formatAuthError = useCallback((rawMessage?: string, errorName?: string, fallback = 'Authentication failed. Please try again.') => {
+    const lower = (rawMessage || '').toLowerCase();
+    if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('abort') || errorName === 'AbortError') {
+      return `Unable to reach cloud auth server (${SUPABASE_HOST_LABEL}). The Supabase project may be paused or deleted — restore it in your Supabase Dashboard, configure another Supabase project below, or explore via Instant Demo Mode.`;
+    }
+    return rawMessage || fallback;
+  }, []);
+
   const signInWithPassword = useCallback(async (email: string, password: string) => {
     try {
       const cleanEmail = email.trim();
@@ -274,17 +282,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: new Error('Please enter your password.') };
       }
       if (!isSupabaseConfigured) {
-        return { error: new Error('Cloud authentication is not configured in this environment. Use Instant Demo Mode or configure VITE_SUPABASE_ANON_KEY.') };
+        return { error: new Error('Cloud authentication is not configured in this environment. Configure a Supabase project below or use Instant Demo Mode.') };
       }
       const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
       });
       if (error) {
-        const msg = error.message?.toLowerCase().includes('failed to fetch') || error.message?.toLowerCase().includes('abort')
-          ? 'Unable to reach the cloud authentication server. Check your network or Supabase project status, or explore via Instant Demo Mode.'
-          : error.message;
-        return { error: new Error(msg) };
+        return { error: new Error(formatAuthError(error.message, error.name)) };
       }
       if (data?.session) {
         localStorage.removeItem(DEMO_SESSION_KEY);
@@ -293,13 +298,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { error: null };
     } catch (err: any) {
-      const rawMsg = String(err?.message || '');
-      const friendly = rawMsg.toLowerCase().includes('fetch') || err?.name === 'AbortError'
-        ? 'Unable to reach the cloud authentication server. Check your connection or explore via Instant Demo Mode.'
-        : (rawMsg || 'Failed to sign in. Please try again.');
-      return { error: new Error(friendly) };
+      return { error: new Error(formatAuthError(err?.message, err?.name, 'Failed to sign in. Please try again.')) };
     }
-  }, []);
+  }, [formatAuthError]);
 
   const signUpWithPassword = useCallback(async (email: string, password: string) => {
     try {
@@ -311,17 +312,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: new Error('Password must be at least 6 characters.') };
       }
       if (!isSupabaseConfigured) {
-        return { error: new Error('Cloud authentication is not configured in this environment. Use Instant Demo Mode or configure VITE_SUPABASE_ANON_KEY.') };
+        return { error: new Error('Cloud authentication is not configured in this environment. Configure a Supabase project below or use Instant Demo Mode.') };
       }
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
       });
       if (error) {
-        const msg = error.message?.toLowerCase().includes('failed to fetch') || error.message?.toLowerCase().includes('abort')
-          ? 'Unable to reach the cloud authentication server. Check your network or Supabase project status, or explore via Instant Demo Mode.'
-          : error.message;
-        return { error: new Error(msg) };
+        return { error: new Error(formatAuthError(error.message, error.name)) };
       }
       if (data?.session) {
         localStorage.removeItem(DEMO_SESSION_KEY);
@@ -330,13 +328,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { error: null, user: data?.user ?? null, hasSession: Boolean(data?.session) };
     } catch (err: any) {
-      const rawMsg = String(err?.message || '');
-      const friendly = rawMsg.toLowerCase().includes('fetch') || err?.name === 'AbortError'
-        ? 'Unable to reach the cloud authentication server. Check your connection or explore via Instant Demo Mode.'
-        : (rawMsg || 'Failed to create account. Please try again.');
-      return { error: new Error(friendly) };
+      return { error: new Error(formatAuthError(err?.message, err?.name, 'Failed to create account. Please try again.')) };
     }
-  }, []);
+  }, [formatAuthError]);
 
   const loginAsDemo = useCallback(() => {
     const demoUser: User = {

@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearStaleSupabaseSessions, resilientFetch } from '../src/lib/supabase.ts';
+import {
+  clearStaleSupabaseSessions,
+  resilientFetch,
+  getRuntimeSupabaseConfig,
+  setRuntimeSupabaseConfig,
+  clearRuntimeSupabaseConfig,
+} from '../src/lib/supabase.ts';
 
 function makeEnumerableWindow(initialStorage = {}) {
   const backing = { ...initialStorage };
@@ -107,5 +113,32 @@ test('resilientFetch propagates network errors for non-refresh requests', async 
     );
   } finally {
     globalThis.fetch = prevFetch;
+  }
+});
+
+test('runtime Supabase config validates HTTPS URL, clears stale tokens, and resets cleanly', () => {
+  const prevWindow = globalThis.window;
+  const mockWin = makeEnumerableWindow({
+    'sb-old-auth-token': '{"access_token":"abc"}',
+  });
+  globalThis.window = mockWin;
+
+  try {
+    assert.throws(() => setRuntimeSupabaseConfig('http://insecure.supabase.co', 'key123'), /https:\/\//);
+    assert.throws(() => setRuntimeSupabaseConfig('not-a-url', 'key123'), /valid Supabase URL/);
+    assert.throws(() => setRuntimeSupabaseConfig('https://abc.supabase.co', ''), /anon public key/);
+
+    const saved = setRuntimeSupabaseConfig('https://abc.supabase.co/some/path/', 'anon-key-123');
+    assert.equal(saved.url, 'https://abc.supabase.co');
+    assert.equal(saved.anonKey, 'anon-key-123');
+    assert.equal(mockWin.localStorage.getItem('sb-old-auth-token'), null);
+
+    const readBack = getRuntimeSupabaseConfig();
+    assert.deepEqual(readBack, { url: 'https://abc.supabase.co', anonKey: 'anon-key-123' });
+
+    clearRuntimeSupabaseConfig();
+    assert.equal(getRuntimeSupabaseConfig(), null);
+  } finally {
+    globalThis.window = prevWindow;
   }
 });

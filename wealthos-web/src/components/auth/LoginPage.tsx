@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { Mail, Lock, Eye, EyeOff, Loader2, Sparkles, KeyRound, CheckCircle2, UserPlus } from 'lucide-react';
+import {
+  SUPABASE_URL_VALUE,
+  SUPABASE_HOST_LABEL,
+  hasCustomSupabaseConfig,
+  setRuntimeSupabaseConfig,
+  clearRuntimeSupabaseConfig,
+} from '../../lib/supabase';
+import { Mail, Lock, Eye, EyeOff, Loader2, Sparkles, KeyRound, CheckCircle2, UserPlus, Server } from 'lucide-react';
 
 export function LoginPage() {
   const { signInWithPassword, signUpWithPassword, loginAsDemo } = useAuth();
@@ -11,6 +18,25 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [customUrl, setCustomUrl] = useState(SUPABASE_URL_VALUE);
+  const [customAnonKey, setCustomAnonKey] = useState('');
+  const [serverConfigError, setServerConfigError] = useState('');
+
+  const handleSaveServerConfig = () => {
+    setServerConfigError('');
+    try {
+      setRuntimeSupabaseConfig(customUrl, customAnonKey);
+      window.location.reload();
+    } catch (err: any) {
+      setServerConfigError(err?.message || 'Invalid Supabase configuration.');
+    }
+  };
+
+  const handleResetServerConfig = () => {
+    clearRuntimeSupabaseConfig();
+    window.location.reload();
+  };
 
   const handlePasswordAuth = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -265,6 +291,81 @@ export function LoginPage() {
             <Sparkles size={16} style={{ color: 'var(--accent-forest, #10b981)' }} /> Launch Instant Demo Mode
           </button>
         </form>
+
+        {/* Cloud Server Endpoint Diagnostics & Optional Override */}
+        <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, marginTop: 4 }}>
+          <button
+            type="button"
+            onClick={() => { setShowServerConfig(!showServerConfig); setServerConfigError(''); }}
+            style={{
+              width: '100%',
+              background: 'none',
+              border: 'none',
+              color: 'var(--text-tertiary)',
+              fontSize: '0.75rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+            }}
+          >
+            <Server size={13} />
+            <span>
+              Cloud Host: <strong style={{ color: 'var(--text-secondary)' }}>{SUPABASE_HOST_LABEL}</strong>
+              {hasCustomSupabaseConfig ? ' (Custom)' : ''} · {showServerConfig ? 'Hide' : 'Configure'}
+            </span>
+          </button>
+
+          {showServerConfig && (
+            <div style={{ marginTop: 12, padding: 12, background: 'rgba(255,255,255,0.03)', borderRadius: 10, border: '1px solid var(--border-subtle)' }}>
+              <div className="form-group" style={{ marginBottom: 10 }}>
+                <label className="form-label" style={{ fontSize: '0.72rem' }}>Supabase Project URL</label>
+                <input
+                  type="url"
+                  placeholder="https://your-project.supabase.co"
+                  value={customUrl}
+                  onChange={e => setCustomUrl(e.target.value)}
+                  style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 10 }}>
+                <label className="form-label" style={{ fontSize: '0.72rem' }}>Supabase Anon Public Key</label>
+                <input
+                  type="password"
+                  placeholder="eyJhbGciOi..."
+                  value={customAnonKey}
+                  onChange={e => setCustomAnonKey(e.target.value)}
+                  style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
+                />
+              </div>
+              {serverConfigError && (
+                <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.75rem', marginBottom: 8 }}>
+                  {serverConfigError}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleSaveServerConfig}
+                  style={{ flex: 1 }}
+                >
+                  Save &amp; Reconnect
+                </button>
+                {hasCustomSupabaseConfig && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleResetServerConfig}
+                  >
+                    Reset Default
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
