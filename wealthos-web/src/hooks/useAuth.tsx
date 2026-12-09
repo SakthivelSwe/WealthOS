@@ -292,7 +292,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const formatAuthError = useCallback((rawMessage?: string, errorName?: string, fallback = 'Authentication failed. Please try again.') => {
     const lower = (rawMessage || '').toLowerCase();
-    if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('abort') || errorName === 'AbortError') {
+    if (errorName === 'AbortError' || lower.includes('abort') || lower.includes('cancel')) {
+      return `The request to ${SUPABASE_HOST_LABEL} timed out or was canceled. Check your internet connection and try again.`;
+    }
+    if (lower.includes('failed to fetch') || lower.includes('network')) {
       return `Unable to reach cloud auth server (${SUPABASE_HOST_LABEL}). The Supabase project may be paused or deleted — restore it in your Supabase Dashboard, configure another Supabase project below, or explore via Instant Demo Mode.`;
     }
     if (lower.includes('invalid login credentials')) {
@@ -355,6 +358,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) {
         return { error: new Error(formatAuthError(error.message, error.name)) };
+      }
+      // Supabase returns empty identities[] when mailer_autoconfirm is off and email already exists
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return {
+          error: new Error(
+            'An account with this email already exists. Switch to Sign In, check your inbox for the verification link, or click "Forgot / Reset Password?".'
+          ),
+        };
       }
       if (data?.session) {
         localStorage.removeItem(DEMO_SESSION_KEY);

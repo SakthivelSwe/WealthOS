@@ -85,7 +85,8 @@ if (!SUPABASE_ANON_KEY) {
   }
 }
 
-const AUTH_TIMEOUT_MS = 6000;
+const REFRESH_TIMEOUT_MS = 6000;
+const AUTH_TIMEOUT_MS = 20000;
 const DATA_TIMEOUT_MS = 15000;
 
 /**
@@ -142,7 +143,7 @@ export async function resilientFetch(input: RequestInfo | URL, init?: RequestIni
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
   const isAuthReq = url.includes('/auth/v1/');
   const isRefreshReq = url.includes('/auth/v1/token') && url.includes('grant_type=refresh_token');
-  const timeoutMs = isAuthReq ? AUTH_TIMEOUT_MS : DATA_TIMEOUT_MS;
+  const timeoutMs = isRefreshReq ? REFRESH_TIMEOUT_MS : isAuthReq ? AUTH_TIMEOUT_MS : DATA_TIMEOUT_MS;
 
   const controller = new AbortController();
   const externalSignal = init?.signal;
