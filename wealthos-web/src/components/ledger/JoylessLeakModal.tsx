@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { format, startOfMonth } from 'date-fns';
 import { useData } from '../../hooks/useData';
 import { formatMoney, type Transaction } from '../../types';
@@ -59,8 +59,14 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
     return habitCandidates.reduce((sum, t) => sum + t.amount_minor, 0);
   }, [habitCandidates]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1250 }}>
+    <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Joyless Leak Review" onClick={onClose} style={{ zIndex: 1250 }}>
       <div
         className="modal-content"
         onClick={e => e.stopPropagation()}
@@ -92,7 +98,7 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="btn-ghost" style={{ padding: 6, borderRadius: '50%' }}>
+          <button type="button" onClick={onClose} className="btn-ghost" aria-label="Close" style={{ padding: 6, borderRadius: '50%' }}>
             <X size={18} />
           </button>
         </div>
@@ -105,7 +111,7 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
             gap: 12,
             padding: 16,
             borderRadius: 'var(--radius-md)',
-            background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.1), rgba(0, 0, 0, 0.3))',
+            background: 'var(--accent-danger-dim)',
             border: '1px solid rgba(239, 68, 68, 0.3)',
             marginBottom: 20,
           }}
@@ -126,7 +132,7 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
             <div style={{ fontSize: '0.74rem', color: 'var(--neon-cyan)', fontWeight: 700, textTransform: 'uppercase' }}>
               Habit Review Pool
             </div>
-            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.5rem', fontWeight: 800, color: '#f1f5f9', marginTop: 4 }}>
+            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
               {habitCandidates.length} Items
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
@@ -172,7 +178,7 @@ export function JoylessLeakModal({ onClose }: JoylessLeakModalProps) {
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#f1f5f9' }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
                         {txn.merchant || txn.description || 'Spend'}
                       </div>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', marginTop: 2 }}>

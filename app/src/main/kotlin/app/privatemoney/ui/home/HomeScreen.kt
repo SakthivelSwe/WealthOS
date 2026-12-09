@@ -301,7 +301,7 @@ fun HomeScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 QuickActionButton(
                     icon = Icons.Default.ReceiptLong,
@@ -311,9 +311,9 @@ fun HomeScreen(
                 )
                 QuickActionButton(
                     icon = Icons.Default.AccountBalanceWallet,
-                    label = "Plans",
+                    label = "Accounts",
                     modifier = Modifier.weight(1f),
-                    onClick = { onOpenPlans?.invoke() ?: onOpenLedger() },
+                    onClick = { onOpenAccounts?.invoke() ?: onOpenLedger() },
                 )
                 QuickActionButton(
                     icon = Icons.Default.PieChart,
@@ -437,7 +437,7 @@ fun HomeScreen(
     }
 }
 
-/** Luxury titanium/emerald gradient hero wealth card. */
+/** FinTech 2.0 Royal Purple & Slate hero wealth card. */
 @Composable
 private fun HeroWealthCard(
     availableMinor: Long,
@@ -447,19 +447,18 @@ private fun HeroWealthCard(
     val finance = LocalFinanceColors.current
     val gradientBrush = Brush.linearGradient(
         colors = listOf(
-            Color(0xFF131D33),
-            Color(0xFF0F1729),
-            Color(0xFF0A101C),
+            finance.cardGradientStart,
+            finance.cardGradientEnd,
         ),
     )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(gradientBrush)
-            .border(1.2.dp, finance.glassBorder, RoundedCornerShape(26.dp))
-            .padding(24.dp),
+            .border(1.dp, finance.accentPurple.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+            .padding(22.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Card Top Row
@@ -469,46 +468,52 @@ private fun HeroWealthCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "TOTAL LIQUID BALANCE",
+                    text = "AVAILABLE LIQUID BALANCE",
                     style = TextStyle(
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = finance.muted,
+                        color = Color(0xFFA1AABD),
                         letterSpacing = 1.2.sp,
                     ),
                 )
 
-                // Virtual chip icon & logo
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(Color(0xFF38D9A9)),
                     )
                     Text(
-                        text = "LIVE",
+                        text = "VAULT",
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = Color(0xFF38D9A9),
+                            letterSpacing = 0.8.sp,
                         ),
                     )
                 }
             }
 
-            // Big Balance
-            MoneyText(
-                minor = availableMinor,
-                currency = currency,
+            // Big Balance (always crisp white on dark gradient hero card)
+            val isMasked = LocalPrivacyMask.current
+            Text(
+                text = if (isMasked) "${app.privatemoney.ui.MoneyFormat.symbol(currency)} • • • •" else app.privatemoney.ui.MoneyFormat.format(availableMinor, currency, false),
                 style = MoneyStyles.hero,
-                tint = MoneyTint.NEUTRAL,
+                color = Color(0xFFF8FAFC),
+                maxLines = 1,
             )
 
-            Hairline(modifier = Modifier.padding(vertical = 2.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0x26FFFFFF)),
+            )
 
             // Card Bottom Row
             Row(
@@ -523,7 +528,7 @@ private fun HeroWealthCard(
                     Text(
                         text = "This Month:",
                         style = MaterialTheme.typography.bodySmall,
-                        color = finance.muted,
+                        color = Color(0xFFA1AABD),
                     )
                     MoneyText(
                         minor = savedMinor,
@@ -535,12 +540,12 @@ private fun HeroWealthCard(
                 }
 
                 Text(
-                    text = "WEALTHOS PRIME",
+                    text = "WEALTHOS",
                     style = TextStyle(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0x66FFFFFF),
-                        letterSpacing = 1.sp,
+                        color = Color(0x88A78BFA),
+                        letterSpacing = 1.1.sp,
                     ),
                 )
             }

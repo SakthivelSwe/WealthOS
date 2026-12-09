@@ -96,7 +96,7 @@ export function SinkingFundsTab() {
           <span style={{ fontSize: '0.78rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--neon-cyan)' }}>
             Total Monthly Sinking Commitment
           </span>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '2rem', fontWeight: 900, color: '#fff', marginTop: 4 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '2rem', fontWeight: 900, color: 'var(--text-primary)', marginTop: 4 }}>
             ₹{formatIndian(totalMonthlyCommitmentPaise / 100)} <span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>/ month</span>
           </div>
           <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
@@ -104,9 +104,9 @@ export function SinkingFundsTab() {
           </span>
         </div>
 
-        <div style={{ padding: '8px 16px', borderRadius: 8, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+        <div style={{ padding: '8px 16px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.08)' }}>
           <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block' }}>Active Envelopes</span>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '1.3rem', fontWeight: 900, color: '#fff' }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '1.3rem', fontWeight: 900, color: 'var(--text-primary)' }}>
             {sinkingFunds.length} Funds
           </span>
         </div>
@@ -129,9 +129,9 @@ export function SinkingFundsTab() {
                 gap: 6,
                 padding: '6px 12px',
                 borderRadius: 'var(--radius-pill)',
-                background: 'rgba(255,255,255,0.03)',
+                background: 'var(--bg-secondary)',
                 border: '1px solid rgba(255,255,255,0.08)',
-                color: '#fff',
+                color: 'var(--text-primary)',
                 fontSize: '0.78rem',
                 cursor: 'pointer',
               }}
@@ -146,9 +146,9 @@ export function SinkingFundsTab() {
 
       {/* Add Sinking Fund Form Modal */}
       {showAddForm && (
-        <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'rgba(17,24,39,0.9)', border: '1.5px solid var(--neon-cyan)' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#fff', margin: '0 0 14px 0' }}>New Sinking Fund Envelope</h3>
-          <form onSubmit={handleCreateFund} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr)) 100px', gap: 12, alignItems: 'end' }}>
+        <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'var(--bg-card)', border: '1.5px solid var(--neon-cyan)' }}>
+          <h3 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 14px 0' }}>New Sinking Fund Envelope</h3>
+          <form onSubmit={handleCreateFund} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, alignItems: 'end' }}>
             <div>
               <label style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Fund Name *</label>
               <input
@@ -156,7 +156,7 @@ export function SinkingFundsTab() {
                 placeholder="e.g. Vehicle Insurance"
                 value={name}
                 onChange={e => setName(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#fff' }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 6, color: 'var(--text-primary)' }}
                 required
               />
             </div>
@@ -167,7 +167,7 @@ export function SinkingFundsTab() {
                 placeholder="e.g. 12000"
                 value={targetStr}
                 onChange={e => setTargetStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#fff' }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 6, color: 'var(--text-primary)' }}
                 required
               />
             </div>
@@ -177,7 +177,7 @@ export function SinkingFundsTab() {
                 type="date"
                 value={targetDate}
                 onChange={e => setTargetDate(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#fff' }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 6, color: 'var(--text-primary)' }}
               />
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -202,7 +202,7 @@ export function SinkingFundsTab() {
                 <div className="cyber-card" style={{ padding: 20 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                      <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#fff' }}>{f.name}</span>
+                      <span style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-primary)' }}>{f.name}</span>
                       <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', display: 'block', marginTop: 2 }}>
                         Target due: {f.target_date}
                       </span>
@@ -230,13 +230,13 @@ export function SinkingFundsTab() {
                   </div>
 
                   {/* Progress Bar */}
-                  <div style={{ width: '100%', height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.06)', overflow: 'hidden', marginTop: 8 }}>
+                  <div style={{ width: '100%', height: 6, borderRadius: 3, background: 'var(--bg-secondary)', overflow: 'hidden', marginTop: 8 }}>
                     <div style={{ width: `${pct}%`, height: '100%', background: 'var(--neon-cyan)', borderRadius: 3, transition: 'width 0.3s ease' }} />
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.05)', fontSize: '0.78rem' }}>
                     <span style={{ color: 'var(--text-secondary)' }}>Monthly Allocation:</span>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#fff' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--text-primary)' }}>
                       ₹{formatIndian(f.monthly_allocation_paise / 100)} / mo
                     </span>
                   </div>

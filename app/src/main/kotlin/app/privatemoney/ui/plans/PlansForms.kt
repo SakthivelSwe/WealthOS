@@ -283,12 +283,13 @@ fun AddChitFundDialog(
                 )
 
                 // Scheme Type Selector (Cash vs Jewel Chit)
+                val finance = app.privatemoney.ui.theme.LocalFinanceColors.current
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(12.dp))
+                            .border(1.dp, finance.glassBorder, RoundedCornerShape(12.dp))
                             .clickable { dropdownExpanded = true }
                             .padding(horizontal = 14.dp, vertical = 14.dp),
                     ) {
@@ -299,9 +300,9 @@ fun AddChitFundDialog(
                         ) {
                             Text(
                                 text = if (schemeType.contains("Jewel")) "💎 $schemeType" else "💰 $schemeType",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White),
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface),
                             )
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.Gray)
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = finance.muted)
                         }
                     }
 
@@ -331,21 +332,21 @@ fun AddChitFundDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x22F59E0B))
+                        .background(finance.warning.copy(alpha = 0.14f))
                         .padding(12.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "ESTIMATED TOTAL PRIZE POOL",
-                            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B), letterSpacing = 1.sp),
+                            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = finance.warning, letterSpacing = 1.sp),
                         )
                         Text(
                             text = MoneyFormat.format(totalPrizePoolMinor, currency),
-                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color.White),
+                            style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface),
                         )
                         Text(
                             text = "$monthsInt members × ${MoneyFormat.format(monthlyMinor, currency)} monthly",
-                            style = TextStyle(fontSize = 10.sp, color = Color.Gray),
+                            style = TextStyle(fontSize = 10.sp, color = finance.muted),
                         )
                     }
                 }

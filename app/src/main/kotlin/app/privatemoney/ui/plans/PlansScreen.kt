@@ -322,7 +322,7 @@ private fun PlansScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("⚠️ Unclassified Outflows", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color(0xFFFBBF24))
+                                Text("⚠️ Unclassified Outflows", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = finance.warning)
                                 Spacer(Modifier.height(4.dp))
                                 Text("Expenses missing Need / Want tags excluded from 50/30/20 comparison.", fontSize = 12.sp, color = finance.muted)
                             }
@@ -347,7 +347,7 @@ private fun PlansScreen(
                     SectionLabel("SAVINGS GOALS (${uiState.goals.size})")
                     Text(
                         text = "+ NEW GOAL",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8)),
+                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.clickable { showAddGoal = true },
                     )
                 }
@@ -383,7 +383,7 @@ private fun PlansScreen(
                     SectionLabel("CHIT FUNDS (${uiState.chitFunds.size})")
                     Text(
                         text = "+ NEW CHIT",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B)),
+                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = finance.warning),
                         modifier = Modifier.clickable { showAddChitFund = true },
                     )
                 }
@@ -478,29 +478,29 @@ private fun BudgetSplitHeroCard(uiState: PlansUiState) {
                     modifier = Modifier
                         .weight(uiState.split.needsPct.toFloat().coerceAtLeast(1f))
                         .fillMaxSize()
-                        .background(Color(0xFF6366F1)),
+                        .background(MaterialTheme.colorScheme.primary),
                 )
                 Spacer(Modifier.width(2.dp))
                 Box(
                     modifier = Modifier
                         .weight(uiState.split.wantsPct.toFloat().coerceAtLeast(1f))
                         .fillMaxSize()
-                        .background(Color(0xFFEC4899)),
+                        .background(finance.warning),
                 )
                 Spacer(Modifier.width(2.dp))
                 Box(
                     modifier = Modifier
                         .weight(uiState.split.savingsPct.toFloat().coerceAtLeast(1f))
                         .fillMaxSize()
-                        .background(Color(0xFF10B981)),
+                        .background(finance.positive),
                 )
             }
 
             // Legend Row
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                SplitLegendItem(color = Color(0xFF6366F1), label = "Needs (${uiState.split.needsPct}%)")
-                SplitLegendItem(color = Color(0xFFEC4899), label = "Wants (${uiState.split.wantsPct}%)")
-                SplitLegendItem(color = Color(0xFF10B981), label = "Savings (${uiState.split.savingsPct}%)")
+                SplitLegendItem(color = MaterialTheme.colorScheme.primary, label = "Needs (${uiState.split.needsPct}%)")
+                SplitLegendItem(color = finance.warning, label = "Wants (${uiState.split.wantsPct}%)")
+                SplitLegendItem(color = finance.positive, label = "Savings (${uiState.split.savingsPct}%)")
             }
         }
     }
@@ -599,8 +599,8 @@ private fun GoalCard(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color(0x2210B981))
-                        .border(2.dp, Color(0xFF10B981).copy(alpha = 0.6f), CircleShape),
+                        .background(finance.positive.copy(alpha = 0.14f))
+                        .border(2.dp, finance.positive.copy(alpha = 0.6f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -608,7 +608,7 @@ private fun GoalCard(
                         style = TextStyle(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF10B981),
+                            color = finance.positive,
                         ),
                     )
                 }
@@ -619,13 +619,13 @@ private fun GoalCard(
                         text = goal.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = "${MoneyFormat.format(goal.currentAmountMinor, currency)} / ${MoneyFormat.format(goal.targetAmountMinor, currency)}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF38BDF8),
+                        color = finance.info,
                     )
                     Text(
                         text = "Due: ${goal.targetDate}",
@@ -637,7 +637,7 @@ private fun GoalCard(
             // Linear Progress Track
             LinearProgressModern(
                 progress = pct,
-                brush = Brush.horizontalGradient(listOf(Color(0xFF10B981), Color(0xFF059669))),
+                brush = Brush.horizontalGradient(listOf(finance.positive, MaterialTheme.colorScheme.primary)),
                 height = 5.dp,
             )
 
@@ -671,11 +671,12 @@ private fun GoalCard(
 
 @Composable
 private fun QuickDepositChip(label: String, onClick: () -> Unit) {
+    val finance = LocalFinanceColors.current
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0x2238BDF8))
-            .border(1.dp, Color(0x4438BDF8), RoundedCornerShape(8.dp))
+            .background(finance.info.copy(alpha = 0.14f))
+            .border(1.dp, finance.info.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
@@ -685,7 +686,7 @@ private fun QuickDepositChip(label: String, onClick: () -> Unit) {
             style = TextStyle(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF38BDF8),
+                color = finance.info,
             ),
         )
     }
@@ -738,7 +739,7 @@ private fun DebtCard(debt: DebtEntity, currency: Currency) {
 @Composable
 private fun ChitFundExplainerBanner() {
     val finance = LocalFinanceColors.current
-    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = Color(0x66F59E0B)) {
+    GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = finance.warning.copy(alpha = 0.4f)) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.Top,
@@ -748,15 +749,15 @@ private fun ChitFundExplainerBanner() {
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color(0x33F59E0B)),
+                    .background(finance.warning.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.Savings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Savings, contentDescription = null, tint = finance.warning, modifier = Modifier.size(20.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "CHIT FUND (CHEETU)",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B), letterSpacing = 1.sp),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = finance.warning, letterSpacing = 1.sp),
                 )
                 Text(
                     text = "Tamil traditional rotating savings scheme",
@@ -764,11 +765,11 @@ private fun ChitFundExplainerBanner() {
                 )
                 Text(
                     text = "A group of members contribute monthly. Total amount = members × monthly. Each month one member wins the prize (auction price = total - discount). Jewel Chit = prize is gold grams instead of cash.",
-                    style = TextStyle(fontSize = 11.sp, color = Color(0xFFE2E8F0), lineHeight = 15.sp),
+                    style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), lineHeight = 15.sp),
                 )
                 Text(
                     text = "⚠️ Disclaimer: Chit funds carry counterparty and credit risk. Track personal contributions and payouts here; this app does not guarantee returns or legal underwriting.",
-                    style = TextStyle(fontSize = 10.sp, color = Color(0xFFF59E0B), lineHeight = 14.sp),
+                    style = TextStyle(fontSize = 10.sp, color = finance.warning, lineHeight = 14.sp),
                 )
             }
         }
@@ -777,6 +778,7 @@ private fun ChitFundExplainerBanner() {
 
 @Composable
 private fun ChitFundEmptyCard(onAddChit: () -> Unit) {
+    val finance = LocalFinanceColors.current
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -789,16 +791,16 @@ private fun ChitFundEmptyCard(onAddChit: () -> Unit) {
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Color(0x33F59E0B)),
+                    .background(finance.warning.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.Savings, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.Savings, contentDescription = null, tint = finance.warning, modifier = Modifier.size(24.dp))
             }
             Text("No chit funds tracked yet.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 "Add your Shriram / Kapil / local chit fund to track installments",
                 style = MaterialTheme.typography.bodySmall,
-                color = LocalFinanceColors.current.muted,
+                color = finance.muted,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
@@ -814,10 +816,11 @@ private fun ChitFundCard(
     val finance = LocalFinanceColors.current
     val isJewel = fund.name.contains("Jewel", ignoreCase = true) || fund.name.contains("Gold", ignoreCase = true)
     val poolMinor = fund.totalMonths * fund.monthlyContributionMinor
+    val accent = if (isJewel) finance.warning else finance.info
 
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        borderColor = if (isJewel) Color(0x66F59E0B) else Color(0x5538BDF8),
+        borderColor = accent.copy(alpha = 0.35f),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -829,7 +832,7 @@ private fun ChitFundCard(
                     Icon(
                         imageVector = Icons.Default.Savings,
                         contentDescription = null,
-                        tint = if (isJewel) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+                        tint = accent,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(fund.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -838,14 +841,14 @@ private fun ChitFundCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isJewel) Color(0x22F59E0B) else Color(0x2238BDF8))
+                        .background(accent.copy(alpha = 0.14f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = if (isJewel) "💎 Jewel Chit" else "💰 Cash Chit",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isJewel) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+                        color = accent,
                     )
                 }
             }
@@ -855,14 +858,14 @@ private fun ChitFundCard(
                     Text("Monthly Installment", style = MaterialTheme.typography.bodySmall, color = finance.muted)
                     Text(
                         "${MoneyFormat.format(fund.monthlyContributionMinor, currency)} / mo",
-                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("Total Prize Pool (${fund.totalMonths} Mos)", style = MaterialTheme.typography.bodySmall, color = finance.muted)
                     Text(
                         MoneyFormat.format(poolMinor, currency),
-                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (isJewel) Color(0xFFF59E0B) else finance.positive),
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (isJewel) finance.warning else finance.positive),
                     )
                 }
             }
@@ -879,7 +882,7 @@ private fun ChitFundCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(if (fund.active) Color(0x2210B981) else Color(0x22888888))
+                        .background(if (fund.active) finance.positive.copy(alpha = 0.14f) else finance.muted.copy(alpha = 0.14f))
                         .clickable { onToggleStatus(!fund.active) }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {

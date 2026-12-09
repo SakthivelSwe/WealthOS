@@ -69,7 +69,7 @@ export function SipSimulatorTab() {
           </p>
         </div>
 
-        <div style={{ padding: '6px 12px', borderRadius: 'var(--radius-pill)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+        <div style={{ padding: '6px 12px', borderRadius: 'var(--radius-pill)', background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
           Convention: contribution at month start, step-up every 12 months
         </div>
       </div>
@@ -84,7 +84,7 @@ export function SipSimulatorTab() {
                 type="text"
                 value={sipStr}
                 onChange={e => setSipStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 8, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 ₹{formatIndian(startSipPaise / 100)} / month
@@ -103,7 +103,7 @@ export function SipSimulatorTab() {
                 max="50"
                 value={stepUpStr}
                 onChange={e => setStepUpStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 8, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 Increase SIP with salary hikes
@@ -122,7 +122,7 @@ export function SipSimulatorTab() {
                 max="30"
                 value={expectedReturnStr}
                 onChange={e => setExpectedReturnStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-emerald)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-emerald)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 Nifty 50 historical (~12% p.a.)
@@ -141,7 +141,7 @@ export function SipSimulatorTab() {
                 max="30"
                 value={safetyReturnStr}
                 onChange={e => setSafetyReturnStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-cyan)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-cyan)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 Conservative floor (~8% p.a.)
@@ -161,7 +161,7 @@ export function SipSimulatorTab() {
                 aria-label="SIP Horizon Years"
                 value={horizonYears}
                 onChange={e => setHorizonYears(Math.min(40, Math.max(1, parseInt(e.target.value, 10) || 1)))}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-amber)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-amber)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
                 {[10, 15, 20, 25, 30].map(yr => (
@@ -182,7 +182,7 @@ export function SipSimulatorTab() {
 
       {/* Golden Milestone Cards (§5.8 / Appendix A.3) */}
       <div>
-        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#fff', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Target size={18} style={{ color: 'var(--neon-emerald)' }} />
           Milestone Speedometer (Expected vs Margin of Safety)
         </h3>
@@ -194,7 +194,7 @@ export function SipSimulatorTab() {
               style={{
                 padding: 18,
                 borderRadius: 'var(--radius-md)',
-                background: 'rgba(17,24,39,0.7)',
+                background: 'var(--bg-card)',
                 border: '1px solid var(--glass-border)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -204,7 +204,7 @@ export function SipSimulatorTab() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontSize: '1.25rem' }}>{m.icon}</div>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#fff', marginTop: 4 }}>{m.name}</div>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>{m.name}</div>
                 </div>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 800, color: 'var(--neon-cyan)', background: 'rgba(6,182,212,0.1)', padding: '2px 8px', borderRadius: 4 }}>
                   ₹{formatIndian(m.amountPaise / 100)}
@@ -214,13 +214,13 @@ export function SipSimulatorTab() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, background: 'rgba(255,255,255,0.02)', padding: 10, borderRadius: 8 }}>
                 <div>
                   <span style={{ fontSize: '0.72rem', color: 'var(--neon-emerald)', fontWeight: 700 }}>Expected ({expectedReturnPct}%):</span>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.9rem', fontWeight: 800, color: '#fff', marginTop: 2 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 2 }}>
                     {formatMonthsToYears(m.expectedMonths)}
                   </div>
                 </div>
                 <div>
                   <span style={{ fontSize: '0.72rem', color: 'var(--neon-cyan)', fontWeight: 700 }}>Safety ({safetyReturnPct}%):</span>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.9rem', fontWeight: 800, color: '#fff', marginTop: 2 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 2 }}>
                     {formatMonthsToYears(m.safetyMonths)}
                   </div>
                 </div>
@@ -239,7 +239,7 @@ export function SipSimulatorTab() {
             <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
               Cumulative Capital Invested ({horizonYears} Years)
             </span>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.6rem', fontWeight: 900, color: '#fff', marginTop: 4 }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.6rem', fontWeight: 900, color: 'var(--text-primary)', marginTop: 4 }}>
               ₹{formatIndian(finalPoint.investedPaise / 100)}
             </div>
           </div>

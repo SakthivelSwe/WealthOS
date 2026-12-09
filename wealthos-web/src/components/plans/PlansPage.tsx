@@ -194,7 +194,7 @@ function GoalModal({ initialPresetId, onClose }: { initialPresetId?: string; onC
         </div>
 
         {activeTip && (
-          <div style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'rgba(0, 240, 255, 0.08)', border: '1px solid rgba(0, 240, 255, 0.25)', marginBottom: 16, fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.4 }}>
+          <div style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'rgba(0, 240, 255, 0.08)', border: '1px solid rgba(0, 240, 255, 0.25)', marginBottom: 16, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
             <Info size={16} style={{ color: 'var(--neon-cyan)', flexShrink: 0, marginTop: 2 }} />
             <div>{activeTip}</div>
           </div>
@@ -367,7 +367,7 @@ function ChitFundModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', marginBottom: 16, fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.4 }}>
+        <div style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', marginBottom: 16, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
           <Info size={16} style={{ color: 'var(--neon-amber)', flexShrink: 0, marginTop: 2 }} />
           <div>
             <strong>How Chit Funds work:</strong> You pay a fixed monthly installment with a group. Each month, members bid for the prize money or receive dividend discounts.
@@ -797,7 +797,7 @@ function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: 
         </div>
 
         {error && (
-          <div style={{ background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', borderRadius: 'var(--radius-md)', padding: '10px 14px', marginBottom: 14, fontSize: '0.84rem', color: '#fca5a5' }}>
+          <div style={{ background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', borderRadius: 'var(--radius-md)', padding: '10px 14px', marginBottom: 14, fontSize: '0.84rem', color: 'var(--accent-danger)' }}>
             ⚠️ {error}
           </div>
         )}
@@ -837,7 +837,7 @@ function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: 
           </div>
 
           {/* Step 2: Allocation */}
-          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)', padding: '14px 16px', marginBottom: 16 }}>
+          <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)', padding: '14px 16px', marginBottom: 16 }}>
             <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Step 2 — How to Split Your Money (%)</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
               {[['Needs (Bills, Rent, Food)', needsPct, setNeedsPct, 'var(--neon-cyan)'],
@@ -860,7 +860,7 @@ function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: 
           </div>
 
           {/* Step 3: Committed Obligations */}
-          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)', padding: '14px 16px', marginBottom: 16 }}>
+          <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)', padding: '14px 16px', marginBottom: 16 }}>
             <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Step 3 — Fixed Monthly Payments (Optional)</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
               <div className="form-group" style={{ margin: 0 }}>
@@ -956,10 +956,10 @@ function CategoryBudgetModal({
         </div>
 
         {/* Current Spending Info */}
-        <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: 18 }}>
+        <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem' }}>
             <span style={{ color: 'var(--text-tertiary)' }}>Spent This Month:</span>
-            <span style={{ fontWeight: 800, color: '#f8fafc' }}>{formatMoney(currentSpentMinor, currency, masked)}</span>
+            <span style={{ fontWeight: 800, color: 'var(--text-primary)' }}>{formatMoney(currentSpentMinor, currency, masked)}</span>
           </div>
           {category.budget_limit_minor && category.budget_limit_minor > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', marginTop: 6 }}>
@@ -1138,204 +1138,153 @@ export function PlansPage() {
         {/* Direct Action Buttons for Each Commitment Type */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
+            type="button"
             className="btn btn-sm btn-primary"
             onClick={() => openGoalWithPreset()}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <Plus size={15} /> 🎯 New Goal / Emergency Fund
+            <Plus size={15} /> New Goal
           </button>
           <button
+            type="button"
             className="btn btn-sm btn-secondary"
             onClick={() => setShowChitModal(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              borderColor: 'rgba(245, 158, 11, 0.45)',
-              background: 'rgba(245, 158, 11, 0.08)',
-              color: '#f8fafc',
-            }}
           >
-            <Plus size={15} /> 🪙 Add Chit Fund
+            <Plus size={15} /> Add Chit Fund
           </button>
           <button
+            type="button"
             className="btn btn-sm btn-secondary"
             onClick={() => setShowDebtModal(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              borderColor: 'rgba(244, 63, 94, 0.45)',
-              background: 'rgba(244, 63, 94, 0.08)',
-              color: '#f8fafc',
-            }}
           >
-            <Plus size={15} /> 💳 Add Loan / EMI
+            <Plus size={15} /> Add Loan / EMI
           </button>
           <button
+            type="button"
             className="btn btn-sm btn-secondary"
             onClick={() => setShowRecurringModal(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              borderColor: 'rgba(168, 85, 247, 0.45)',
-              background: 'rgba(168, 85, 247, 0.08)',
-              color: '#f8fafc',
-            }}
           >
-            <Plus size={15} /> 🔄 Add Monthly Bill
+            <Plus size={15} /> Add Monthly Bill
           </button>
         </div>
       </div>
 
-      {/* 3D Overview Metrics — CLICKABLE INTERACTIVE TABS */}
+      {/* Overview Metrics — Balanced 3x2 Interactive Cards */}
       <div className="bento-grid">
         {/* Card 0: Monthly Salary Plan */}
-        <div className="col-span-3" onClick={() => setActiveTab('salary')} style={{ cursor: 'pointer' }}>
+        <div className="col-span-4" onClick={() => setActiveTab('salary')} style={{ cursor: 'pointer' }}>
           <Tilt3DCard>
             <div
               className="cyber-card"
               style={{
-                border: activeTab === 'salary' ? '2px solid var(--neon-emerald)' : '1px solid var(--glass-border)',
-                boxShadow: activeTab === 'salary' ? '0 0 20px rgba(16, 185, 129, 0.35)' : 'none',
+                border: activeTab === 'salary' ? '2px solid var(--accent-mint)' : '1px solid var(--border-color)',
                 transition: 'all 0.2s ease',
               }}
             >
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-emerald)' }} />
               <div className="stat-label">
-                <span>💰 This Month's Income</span>
-                <div className="cyber-icon-badge" style={{ background: 'rgba(16,185,129,0.15)', color: 'var(--neon-emerald)' }}>
-                  <Wallet size={18} />
+                <span>This Month's Income</span>
+                <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-mint-dim)', color: 'var(--accent-mint)' }}>
+                  <Wallet size={16} />
                 </div>
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-emerald)' }}>
+              <div className="stat-value" style={{ color: 'var(--accent-mint)' }}>
                 {planForMonth ? formatMoney(planForMonth.confirmed_income_minor, currency, masked) : '—'}
               </div>
               <div className="stat-trend neutral">
-                {planForMonth ? `${planForMonth.income_source || 'Income'} · ${planForMonth.income_received_date || currentMonth}` : 'Tap to record salary'}
+                {planForMonth ? `${planForMonth.income_source || 'Income'} · ${planForMonth.income_received_date || currentMonth}` : 'Click to record salary'}
               </div>
-              {activeTab === 'salary' && (
-                <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--neon-emerald)', fontWeight: 700 }}>
-                  ● Active View
-                </div>
-              )}
             </div>
           </Tilt3DCard>
         </div>
 
         {/* Card 1: Goals Progress */}
-        <div className="col-span-3" onClick={() => setActiveTab('goals')} style={{ cursor: 'pointer' }}>
+        <div className="col-span-4" onClick={() => setActiveTab('goals')} style={{ cursor: 'pointer' }}>
           <Tilt3DCard>
             <div
               className="cyber-card"
               style={{
-                border: activeTab === 'goals' ? '2px solid var(--neon-cyan)' : '1px solid var(--glass-border)',
-                boxShadow: activeTab === 'goals' ? '0 0 20px rgba(0, 240, 255, 0.35)' : 'none',
+                border: activeTab === 'goals' ? '2px solid var(--accent-blue)' : '1px solid var(--border-color)',
                 transition: 'all 0.2s ease',
               }}
             >
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-cyan)' }} />
               <div className="stat-label">
-                <span>🎯 Goals & Emergency Fund</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-cyan-glow)', color: 'var(--neon-cyan)' }}>
-                  <Target size={18} />
+                <span>Goals &amp; Emergency</span>
+                <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-blue-dim)', color: 'var(--accent-blue)' }}>
+                  <Target size={16} />
                 </div>
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-cyan)' }}>
+              <div className="stat-value" style={{ color: 'var(--accent-blue)' }}>
                 {formatMoney(totalGoalCurrent, currency, masked)}
               </div>
               <div className="stat-trend neutral">of {formatMoney(totalGoalTarget, currency, masked)} target</div>
-              {activeTab === 'goals' && (
-                <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--neon-cyan)', fontWeight: 700 }}>
-                  ● Active View
-                </div>
-              )}
             </div>
           </Tilt3DCard>
         </div>
 
         {/* Card 2: Outstanding Debt / Loans */}
-        <div className="col-span-3" onClick={() => setActiveTab('debts')} style={{ cursor: 'pointer' }}>
+        <div className="col-span-4" onClick={() => setActiveTab('debts')} style={{ cursor: 'pointer' }}>
           <Tilt3DCard>
             <div
               className="cyber-card"
               style={{
-                border: activeTab === 'debts' ? '2px solid var(--neon-rose)' : '1px solid var(--glass-border)',
-                boxShadow: activeTab === 'debts' ? '0 0 20px rgba(244, 63, 94, 0.35)' : 'none',
+                border: activeTab === 'debts' ? '2px solid var(--accent-danger)' : '1px solid var(--border-color)',
                 transition: 'all 0.2s ease',
               }}
             >
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-rose)' }} />
               <div className="stat-label">
-                <span>💳 Loans & Outstanding EMI</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-rose-glow)', color: 'var(--neon-rose)' }}>
-                  <CreditCard size={18} />
+                <span>Loans &amp; EMI</span>
+                <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-danger-dim)', color: 'var(--accent-danger)' }}>
+                  <CreditCard size={16} />
                 </div>
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-rose)' }}>
+              <div className="stat-value" style={{ color: 'var(--accent-danger)' }}>
                 {formatMoney(totalDebt, currency, masked)}
               </div>
               <div className="stat-trend negative">{debts.length} active loans / EMIs</div>
-              {activeTab === 'debts' && (
-                <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--neon-rose)', fontWeight: 700 }}>
-                  ● Active View
-                </div>
-              )}
             </div>
           </Tilt3DCard>
         </div>
 
         {/* Card 3: Chit Fund Pools */}
-        <div className="col-span-3" onClick={() => setActiveTab('chits')} style={{ cursor: 'pointer' }}>
+        <div className="col-span-4" onClick={() => setActiveTab('chits')} style={{ cursor: 'pointer' }}>
           <Tilt3DCard>
             <div
               className="cyber-card"
               style={{
-                border: activeTab === 'chits' ? '2px solid var(--neon-amber)' : '1px solid var(--glass-border)',
-                boxShadow: activeTab === 'chits' ? '0 0 20px rgba(245, 158, 11, 0.35)' : 'none',
+                border: activeTab === 'chits' ? '2px solid var(--accent-orange)' : '1px solid var(--border-color)',
                 transition: 'all 0.2s ease',
               }}
             >
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-amber)' }} />
               <div className="stat-label">
-                <span>🪙 Chit Funds</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-amber-glow)', color: 'var(--neon-amber)' }}>
-                  <Coins size={18} />
+                <span>Chit Funds</span>
+                <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-orange-dim)', color: 'var(--accent-orange)' }}>
+                  <Coins size={16} />
                 </div>
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-amber)' }}>
+              <div className="stat-value" style={{ color: 'var(--accent-orange)' }}>
                 {chitFunds.length}
               </div>
-              <div className="stat-trend neutral">Traditional wealth schemes</div>
-              {activeTab === 'chits' && (
-                <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--neon-amber)', fontWeight: 700 }}>
-                  ● Active View
-                </div>
-              )}
+              <div className="stat-trend neutral">Active chit schemes</div>
             </div>
           </Tilt3DCard>
         </div>
 
         {/* Card 4: Monthly Recurring */}
-        <div className="col-span-3" onClick={() => setActiveTab('recurring')} style={{ cursor: 'pointer' }}>
+        <div className="col-span-4" onClick={() => setActiveTab('recurring')} style={{ cursor: 'pointer' }}>
           <Tilt3DCard>
             <div
               className="cyber-card"
               style={{
-                border: activeTab === 'recurring' ? '2px solid var(--neon-purple)' : '1px solid var(--glass-border)',
-                boxShadow: activeTab === 'recurring' ? '0 0 20px rgba(168, 85, 247, 0.35)' : 'none',
+                border: activeTab === 'recurring' ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
                 transition: 'all 0.2s ease',
               }}
             >
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-purple)' }} />
               <div className="stat-label">
-                <span>🔄 Monthly Subscriptions & Bills</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-purple-glow)', color: 'var(--neon-purple)' }}>
-                  <Repeat size={18} />
+                <span>Recurring Bills</span>
+                <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-primary-dim)', color: 'var(--accent-primary)' }}>
+                  <Repeat size={16} />
                 </div>
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-purple)' }}>
+              <div className="stat-value" style={{ color: 'var(--accent-primary)' }}>
                 {formatMoney(
                   recurringTxns.filter(r => r.type === 'EXPENSE').reduce((s, r) => s + r.amount_minor, 0),
                   currency,
@@ -1343,34 +1292,27 @@ export function PlansPage() {
                 )}
               </div>
               <div className="stat-trend neutral">{recurringTxns.length} active bills</div>
-              {activeTab === 'recurring' && (
-                <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--neon-purple)', fontWeight: 700 }}>
-                  ● Active View
-                </div>
-              )}
             </div>
           </Tilt3DCard>
         </div>
 
         {/* Card 5: Category Limits */}
-        <div className="col-span-3" onClick={() => setActiveTab('budgets')} style={{ cursor: 'pointer' }}>
+        <div className="col-span-4" onClick={() => setActiveTab('budgets')} style={{ cursor: 'pointer' }}>
           <Tilt3DCard>
             <div
               className="cyber-card"
               style={{
-                border: activeTab === 'budgets' ? '2px solid var(--neon-cyan)' : '1px solid var(--glass-border)',
-                boxShadow: activeTab === 'budgets' ? '0 0 20px rgba(0, 240, 255, 0.35)' : 'none',
+                border: activeTab === 'budgets' ? '2px solid var(--accent-blue)' : '1px solid var(--border-color)',
                 transition: 'all 0.2s ease',
               }}
             >
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-cyan)' }} />
               <div className="stat-label">
-                <span>📊 Category Limits</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-cyan-glow)', color: 'var(--neon-cyan)' }}>
-                  <Sliders size={18} />
+                <span>Category Limits</span>
+                <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-blue-dim)', color: 'var(--accent-blue)' }}>
+                  <Sliders size={16} />
                 </div>
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-cyan)' }}>
+              <div className="stat-value" style={{ color: 'var(--accent-blue)' }}>
                 {activeBudgetCount > 0 ? formatMoney(totalBudgetedMinor, currency, masked) : '—'}
               </div>
               <div className="stat-trend neutral">
@@ -1378,29 +1320,23 @@ export function PlansPage() {
                   ? `⚠️ ${overbudgetCategories.length} over limit`
                   : activeBudgetCount > 0
                   ? `${activeBudgetCount} active limits`
-                  : 'Tap to set limits'}
+                  : 'Click to set limits'}
               </div>
-              {activeTab === 'budgets' && (
-                <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'var(--neon-cyan)', fontWeight: 700 }}>
-                  ● Active View
-                </div>
-              )}
             </div>
           </Tilt3DCard>
         </div>
       </div>
 
-      {/* Cyber Tab Navigation */}
+      {/* Tab Navigation */}
       <div
         style={{
           display: 'flex',
           gap: 6,
-          background: 'rgba(255, 255, 255, 0.04)',
-          padding: 5,
-          borderRadius: 'var(--radius-pill)',
-          border: '1px solid var(--glass-border)',
-          width: 'fit-content',
-          maxWidth: '100%',
+          background: 'var(--bg-card)',
+          padding: 6,
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--border-color)',
+          width: '100%',
           flexWrap: 'wrap',
         }}
       >
@@ -1412,16 +1348,17 @@ export function PlansPage() {
           { id: 'emi_simulator', label: '🧮 EMI Simulator' },
           { id: 'sinking_funds', label: '⛱️ Sinking Funds' },
           { id: 'budgets', label: '📊 Category Limits', count: activeBudgetCount },
-          { id: 'goals', label: '🎯 Savings Goals', count: goals.length },
-          { id: 'debts', label: '💳 Loans & EMIs', count: debts.length },
-          { id: 'chits', label: '🪙 Chit Funds', count: chitFunds.length },
+          { id: 'goals', label: '🎯 Goals', count: goals.length },
+          { id: 'debts', label: '💳 Loans', count: debts.length },
+          { id: 'chits', label: '🪙 Chits', count: chitFunds.length },
           { id: 'recurring', label: '🔄 Bills', count: recurringTxns.length },
         ].map(tab => (
           <button
             key={tab.id}
+            type="button"
             onClick={() => setActiveTab(tab.id as any)}
-            className={`btn btn-sm ${activeTab === tab.id ? 'btn-primary' : 'btn-ghost'}`}
-            style={{ borderRadius: 'var(--radius-pill)', fontSize: '0.82rem', padding: '7px 16px', fontWeight: 700 }}
+            className={`btn btn-xs ${activeTab === tab.id ? 'btn-primary' : 'btn-ghost'}`}
+            style={{ borderRadius: 'var(--radius-pill)', padding: '6px 13px', fontWeight: 700, border: 'none' }}
           >
             {tab.label} {tab.count !== undefined ? `(${tab.count})` : ''}
           </button>
@@ -1439,7 +1376,7 @@ export function PlansPage() {
                 type="month"
                 value={selectedMonth}
                 onChange={e => setSelectedMonth(e.target.value)}
-                style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--glass-border)', color: '#f8fafc', fontSize: '0.9rem' }}
+                style={{ padding: '6px 12px', borderRadius: 'var(--radius-md)', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
               />
             </div>
             <button
@@ -1489,7 +1426,7 @@ export function PlansPage() {
               </div>
 
               {/* Full Breakdown */}
-              <div className="cyber-card col-span-full" style={{ background: 'rgba(255,255,255,0.02)' }}>
+              <div className="cyber-card col-span-full" style={{ background: 'var(--bg-secondary)' }}>
                 <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 14 }}>📊 Where Does Your Money Go — {selectedMonth}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {[
@@ -1501,7 +1438,7 @@ export function PlansPage() {
                     return (
                       <div key={row.label}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', marginBottom: 4 }}>
-                          <span style={{ color: '#f1f5f9' }}>{row.label}</span>
+                          <span style={{ color: 'var(--text-primary)' }}>{row.label}</span>
                           <span style={{ color: row.color, fontWeight: 700 }}>{row.pct}% · {formatMoney(amount, currency, masked)}</span>
                         </div>
                         <div className="cyber-progress-track" style={{ height: 8 }}>
@@ -1526,7 +1463,7 @@ export function PlansPage() {
 
                 {/* Safe-to-Spend calculation transparency */}
                 <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--glass-border)', fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
-                  <div style={{ fontWeight: 700, color: '#f1f5f9', marginBottom: 6 }}>🧮 Safe-to-Spend Calculation</div>
+                  <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>🧮 Safe-to-Spend Calculation</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <span>Income received: {formatMoney(planForMonth.confirmed_income_minor, currency, masked)}</span>
                     <span>− Spent so far: {formatMoney(monthExpenses, currency, masked)}</span>
@@ -1542,7 +1479,7 @@ export function PlansPage() {
           ) : (
             <div className="cyber-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
               <Wallet size={48} style={{ margin: '0 auto 16px auto', color: 'var(--neon-emerald)', opacity: 0.85 }} />
-              <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.3rem', fontWeight: 800, color: '#f1f5f9' }}>
+              <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                 No Salary Recorded for {selectedMonth}
               </div>
               <p style={{ fontSize: '0.88rem', color: 'var(--text-tertiary)', marginTop: 6, marginBottom: 24, maxWidth: 480, marginLeft: 'auto', marginRight: 'auto', lineHeight: 1.55 }}>
@@ -1587,9 +1524,9 @@ export function PlansPage() {
                   style={{
                     padding: '6px 12px',
                     borderRadius: 'var(--radius-md)',
-                    background: 'rgba(255,255,255,0.06)',
+                    background: 'var(--bg-secondary)',
                     border: '1px solid var(--glass-border)',
-                    color: '#f8fafc',
+                    color: 'var(--text-primary)',
                     fontSize: '0.9rem',
                   }}
                 />
@@ -1670,7 +1607,7 @@ export function PlansPage() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: '1.5rem' }}>{cat.icon && cat.icon.length <= 4 ? cat.icon : '🏷️'}</span>
                           <div>
-                            <div style={{ fontFamily: 'var(--font-outfit)', fontWeight: 800, fontSize: '1.05rem', color: '#f8fafc' }}>
+                            <div style={{ fontFamily: 'var(--font-outfit)', fontWeight: 800, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
                               {cat.name}
                             </div>
                             <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
@@ -1778,7 +1715,7 @@ export function PlansPage() {
                       </div>
 
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                        <span style={{ fontWeight: 700, color: '#f8fafc' }}>{formatMoney(goal.current_amount_minor, currency, masked)}</span>
+                        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{formatMoney(goal.current_amount_minor, currency, masked)}</span>
                         <span>of {formatMoney(goal.target_amount_minor, currency, masked)}</span>
                       </div>
                     </div>
@@ -1794,7 +1731,7 @@ export function PlansPage() {
         ) : (
           <div className="cyber-card" style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--text-tertiary)' }}>
             <Target size={42} style={{ margin: '0 auto 12px auto', color: 'var(--neon-cyan)', opacity: 0.85 }} />
-            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: '#f1f5f9' }}>
+            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               No Financial Goals Set Yet
             </div>
             <p style={{ fontSize: '0.88rem', marginTop: 4, maxWidth: 520, marginLeft: 'auto', marginRight: 'auto', marginBottom: 24, lineHeight: 1.5 }}>
@@ -1814,13 +1751,13 @@ export function PlansPage() {
                     padding: 14,
                     borderRadius: 'var(--radius-md)',
                     border: '1px solid rgba(255, 255, 255, 0.08)',
-                    background: 'rgba(255, 255, 255, 0.03)',
+                    background: 'var(--bg-secondary)',
                     cursor: 'pointer',
                     transition: 'all 0.16s ease',
                   }}
                 >
                   <div style={{ fontSize: '1.6rem', marginBottom: 6 }}>{p.icon}</div>
-                  <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#f8fafc', marginBottom: 2 }}>{p.badge}</div>
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)', marginBottom: 2 }}>{p.badge}</div>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', lineHeight: 1.3 }}>{p.tip}</div>
                 </button>
               ))}
@@ -1865,7 +1802,7 @@ export function PlansPage() {
         ) : (
           <div className="cyber-card" style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--text-tertiary)' }}>
             <CreditCard size={42} style={{ margin: '0 auto 12px auto', color: 'var(--neon-rose)', opacity: 0.85 }} />
-            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: '#f1f5f9' }}>
+            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               No Debt or Loans Recorded
             </div>
             <p style={{ fontSize: '0.88rem', marginTop: 4, maxWidth: 500, marginLeft: 'auto', marginRight: 'auto', marginBottom: 20, lineHeight: 1.5 }}>
@@ -1893,14 +1830,14 @@ export function PlansPage() {
                       <span className="badge badge-green">Active</span>
                     </div>
 
-                    <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.2rem', fontWeight: 800, color: '#f8fafc' }}>
+                    <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                       {chit.name}
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginTop: 4 }}>
                       Duration: <strong>{chit.total_months} Months</strong> • Start Month: {chit.start_month}
                     </div>
 
-                    <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'rgba(255, 255, 255, 0.03)' }}>
+                    <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'var(--bg-secondary)' }}>
                       <div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Monthly Installment</div>
                         <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: 'var(--neon-amber)' }}>
@@ -1909,7 +1846,7 @@ export function PlansPage() {
                       </div>
                       <div>
                         <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Total Chit Value</div>
-                        <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: '#f8fafc' }}>
+                        <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                           {formatMoney(totalPoolValue, currency, masked)}
                         </div>
                       </div>
@@ -1922,7 +1859,7 @@ export function PlansPage() {
         ) : (
           <div className="cyber-card" style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--text-tertiary)' }}>
             <Coins size={42} style={{ margin: '0 auto 12px auto', color: 'var(--neon-amber)', opacity: 0.85 }} />
-            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: '#f1f5f9' }}>
+            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               No Chit Fund Schemes Added
             </div>
             <p style={{ fontSize: '0.88rem', marginTop: 4, maxWidth: 520, marginLeft: 'auto', marginRight: 'auto', marginBottom: 20, lineHeight: 1.5 }}>
@@ -1941,7 +1878,7 @@ export function PlansPage() {
                     borderRadius: 'var(--radius-pill)',
                     border: '1px solid rgba(245, 158, 11, 0.35)',
                     background: 'rgba(245, 158, 11, 0.08)',
-                    color: '#f8fafc',
+                    color: 'var(--text-primary)',
                     fontSize: '0.82rem',
                     cursor: 'pointer',
                   }}
@@ -1985,7 +1922,7 @@ export function PlansPage() {
         ) : (
           <div className="cyber-card" style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--text-tertiary)' }}>
             <Repeat size={42} style={{ margin: '0 auto 12px auto', color: 'var(--neon-purple)', opacity: 0.85 }} />
-            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: '#f1f5f9' }}>
+            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               No Recurring Subscriptions or Bills
             </div>
             <p style={{ fontSize: '0.88rem', marginTop: 4, maxWidth: 500, marginLeft: 'auto', marginRight: 'auto', marginBottom: 20, lineHeight: 1.5 }}>

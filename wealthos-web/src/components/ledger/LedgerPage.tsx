@@ -1,7 +1,16 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useData } from '../../hooks/useData';
-import { formatMoney, parseMoney, getCategoryDisplayName, formatAccountLabel, type Transaction, type TxnType, type NeedWant } from '../../types';
-import { Tilt3DCard } from '../shared/Tilt3DCard';
+import {
+  formatMoney,
+  parseMoney,
+  getCategoryDisplayName,
+  getCategoryEmoji,
+  formatAccountLabel,
+  type Transaction,
+  type TxnType,
+  type NeedWant,
+} from '../../types';
 import {
   Plus,
   Search,
@@ -17,11 +26,9 @@ import {
   HeartCrack,
   Activity,
   Flame,
-  ChevronDown,
-  ChevronUp,
+  RotateCcw,
 } from 'lucide-react';
 import { format, startOfMonth } from 'date-fns';
-import { CategoryPicker } from '../shared/CategoryPicker';
 import { ImportStatementModal } from './ImportStatementModal';
 import { CycleForensicsCard } from './CycleForensicsCard';
 import { JoylessLeakModal } from './JoylessLeakModal';
@@ -40,10 +47,10 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
   const [categoryId, setCategoryId] = useState(txn?.category_id === 'cat_salary' ? 'cat_income_0' : (txn?.category_id || ''));
   const [merchant, setMerchant] = useState(txn?.merchant || '');
   const [description, setDescription] = useState(txn?.description || '');
-  const [paymentMethod, setPaymentMethod] = useState(txn?.payment_method || 'UPI');
+  const [paymentMethod] = useState(txn?.payment_method || 'UPI');
   const [needWant, setNeedWant] = useState<NeedWant | ''>(txn?.need_want || 'NEED');
   const [spendEmotionTag, setSpendEmotionTag] = useState<string>((txn as any)?.spend_emotion_tag || 'NEED');
-  const [paymentRail, setPaymentRail] = useState<string>((txn as any)?.payment_rail || 'UPI_P2M');
+  const [paymentRail] = useState<string>((txn as any)?.payment_rail || 'UPI_P2M');
   const [rrn, setRrn] = useState<string>((txn as any)?.rrn || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -62,96 +69,114 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amount || parseFloat(amount) <= 0) { setError('Enter a valid amount'); return; }
-    if (!accountId) { setError('Select an account'); return; }
+    if (loading) return;
+    setError('');
+    if (!amount || parseFloat(amount) <= 0) { setError('Enter a valid positive amount.'); return; }
+    if (!accountId) { setError('Select an account.'); return; }
     if (type === 'TRANSFER') {
-      if (!toAccountId) { setError('Select a destination account for the transfer'); return; }
-      if (accountId === toAccountId) { setError('Source and destination accounts must be different'); return; }
+      if (!toAccountId) { setError('Select a destination account for the transfer.'); return; }
+      if (accountId === toAccountId) { setError('Source and destination accounts must be different.'); return; }
     }
     setLoading(true);
-    const amountMinor = parseMoney(amount, currency);
-    const now = Date.now();
-    const id = txn?.id || ('txn_' + Date.now());
-    const effectiveCategoryId = type !== 'TRANSFER' ? (categoryId || null) : null;
+    try {
+      const amountMinor = parseMoney(amount, currency);
+      if (amountMinor <= 0) {
+        setError('Amount must be greater than zero.');
+        setLoading(false);
+        return;
+      }
+      const now = Date.now();
+      const id = txn?.id || ('txn_' + Date.now());
+      const effectiveCategoryId = type !== 'TRANSFER' ? (categoryId || null) : null;
 
-    const journalEntries = type === 'TRANSFER'
-      ? [
-          { txn_id: id, account_id: accountId, category_id: null, amount_minor: -amountMinor },
-          { txn_id: id, account_id: toAccountId, category_id: null, amount_minor: amountMinor },
-        ]
-      : [
-          { txn_id: id, account_id: accountId, category_id: null, amount_minor: type === 'INCOME' ? amountMinor : -amountMinor },
-          { txn_id: id, account_id: null, category_id: effectiveCategoryId, amount_minor: type === 'INCOME' ? -amountMinor : amountMinor },
-        ];
+      const journalEntries = type === 'TRANSFER'
+        ? [
+            { txn_id: id, account_id: accountId, category_id: null, amount_minor: -amountMinor },
+            { txn_id: id, account_id: toAccountId, category_id: null, amount_minor: amountMinor },
+          ]
+        : [
+            { txn_id: id, account_id: accountId, category_id: null, amount_minor: type === 'INCOME' ? amountMinor : -amountMinor },
+            { txn_id: id, account_id: null, category_id: effectiveCategoryId, amount_minor: type === 'INCOME' ? -amountMinor : amountMinor },
+          ];
 
-    if (txn) {
-      await updateTransaction(txn.id, {
-        type, amount_minor: amountMinor, local_date: date, local_time: time,
-        account_id: accountId, to_account_id: type === 'TRANSFER' ? toAccountId : null,
-        category_id: effectiveCategoryId, merchant: merchant || null,
-        description: description || null, notes: null,
-        payment_method: paymentMethod || null, need_want: type === 'EXPENSE' ? (needWant as NeedWant || null) : null,
-        updated_at: now,
-        // Spec §4 & §6 fields
-        rrn: rrn || null,
-        payment_rail: paymentRail || null,
-        spend_emotion_tag: type === 'EXPENSE' ? spendEmotionTag : (type === 'INCOME' ? 'INCOME' : 'UNPLANNED_TRANSFER'),
-        user_overridden: true,
-      } as any, journalEntries);
-    } else {
-      await addTransaction({
-        id, type, amount_minor: amountMinor, currency,
-        local_date: date, local_time: time, account_id: accountId,
-        to_account_id: type === 'TRANSFER' ? toAccountId : null,
-        category_id: effectiveCategoryId, merchant: merchant || null,
-        description: description || null, notes: null,
-        payment_method: paymentMethod || null, need_want: type === 'EXPENSE' ? (needWant as NeedWant || null) : null,
-        tags: [], imported: false, source: 'WEB_MANUAL',
-        created_at: now, updated_at: now, deleted_at: null,
-        rrn: rrn || null,
-        payment_rail: paymentRail || null,
-        spend_emotion_tag: type === 'EXPENSE' ? spendEmotionTag : (type === 'INCOME' ? 'INCOME' : 'UNPLANNED_TRANSFER'),
-        user_overridden: true,
-      } as any, journalEntries);
+      if (txn) {
+        await updateTransaction(txn.id, {
+          type, amount_minor: amountMinor, local_date: date, local_time: time,
+          account_id: accountId, to_account_id: type === 'TRANSFER' ? toAccountId : null,
+          category_id: effectiveCategoryId, merchant: merchant.trim() || null,
+          description: description.trim() || null, notes: null,
+          payment_method: paymentMethod || null, need_want: type === 'EXPENSE' ? (needWant as NeedWant || null) : null,
+          updated_at: now,
+          rrn: rrn.trim() || null,
+          payment_rail: paymentRail || null,
+          spend_emotion_tag: type === 'EXPENSE' ? spendEmotionTag : (type === 'INCOME' ? 'INCOME' : 'UNPLANNED_TRANSFER'),
+          user_overridden: true,
+        } as any, journalEntries);
+      } else {
+        await addTransaction({
+          id, type, amount_minor: amountMinor, currency,
+          local_date: date, local_time: time, account_id: accountId,
+          to_account_id: type === 'TRANSFER' ? toAccountId : null,
+          category_id: effectiveCategoryId, merchant: merchant.trim() || null,
+          description: description.trim() || null, notes: null,
+          payment_method: paymentMethod || null, need_want: type === 'EXPENSE' ? (needWant as NeedWant || null) : null,
+          tags: [], imported: false, source: 'WEB_MANUAL',
+          created_at: now, updated_at: now, deleted_at: null,
+          rrn: rrn.trim() || null,
+          payment_rail: paymentRail || null,
+          spend_emotion_tag: type === 'EXPENSE' ? spendEmotionTag : (type === 'INCOME' ? 'INCOME' : 'UNPLANNED_TRANSFER'),
+          user_overridden: true,
+        } as any, journalEntries);
+      }
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to save transaction.');
+      setLoading(false);
     }
-    setLoading(false);
-    onClose();
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+    <div className="modal-overlay" onClick={() => !loading && onClose()}>
+      <div className="modal-content" role="dialog" aria-modal="true" aria-label={txn ? 'Edit transaction' : 'Record transaction'} onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800 }}>
             {txn ? 'Edit Transaction' : 'Record Transaction'}
           </h2>
-          <button type="button" onClick={onClose} className="btn-ghost" style={{ padding: 6, borderRadius: '50%' }}>
-            <X size={18} />
+          <button type="button" onClick={onClose} disabled={loading} className="icon-pill-btn" aria-label="Close modal" style={{ width: 34, height: 34, minWidth: 34, padding: 0 }}>
+            <X size={16} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
-          {error && <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 14 }}>{error}</div>}
+          {error && (
+            <div role="alert" style={{ color: 'var(--accent-danger)', background: 'var(--accent-danger-dim)', padding: '9px 12px', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', marginBottom: 14 }}>
+              {error}
+            </div>
+          )}
 
           {/* Type Selector */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 }}>
-            {(['EXPENSE', 'INCOME', 'TRANSFER'] as TxnType[]).map(t => (
+            {([
+              { id: 'EXPENSE', label: 'Expense', color: 'var(--accent-danger)', bg: 'var(--accent-danger-dim)' },
+              { id: 'INCOME', label: 'Income', color: 'var(--accent-mint)', bg: 'var(--accent-mint-dim)' },
+              { id: 'TRANSFER', label: 'Transfer', color: 'var(--accent-blue)', bg: 'var(--accent-blue-dim)' },
+            ] as const).map(item => (
               <button
-                key={t}
+                key={item.id}
                 type="button"
-                onClick={() => setType(t)}
+                onClick={() => setType(item.id)}
                 style={{
                   padding: '10px 8px',
                   borderRadius: 'var(--radius-md)',
-                  background: type === t ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-                  border: type === t ? '1px solid var(--border-default)' : '1px solid var(--border-subtle)',
-                  color: type === t ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  background: type === item.id ? item.bg : 'var(--bg-secondary)',
+                  border: type === item.id ? `1.5px solid ${item.color}` : '1px solid var(--border-color)',
+                  color: type === item.id ? item.color : 'var(--text-secondary)',
                   fontWeight: 700,
                   fontSize: '0.82rem',
                   cursor: 'pointer',
                 }}
               >
-                {t}
+                {item.label}
               </button>
             ))}
           </div>
@@ -161,18 +186,20 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
             <input
               type="number"
               step="any"
+              min="0.01"
               placeholder="0.00"
               value={amount}
               onChange={e => setAmount(e.target.value)}
               required
               autoFocus
-              style={{ fontSize: '1.2rem', fontWeight: 700, fontFamily: 'var(--font-outfit)' }}
+              className="tabular-nums"
+              style={{ fontSize: '1.25rem', fontWeight: 700, fontFamily: 'var(--font-outfit)' }}
             />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
-              <label className="form-label">Date</label>
+              <label className="form-label">Date *</label>
               <input type="date" value={date} onChange={e => setDate(e.target.value)} required />
             </div>
             <div className="form-group">
@@ -210,7 +237,7 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
               <label className="form-label">Merchant / Payee</label>
-              <input placeholder="e.g. Swiggy, Amazon, Tea Stall" value={merchant} onChange={e => setMerchant(e.target.value)} />
+              <input placeholder="e.g. Swiggy, Amazon" value={merchant} onChange={e => setMerchant(e.target.value)} />
             </div>
 
             <div className="form-group">
@@ -219,10 +246,14 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
             </div>
           </div>
 
-          {/* Emotion Tag Picker for Expenses */}
+          <div className="form-group">
+            <label className="form-label">Description / Memo</label>
+            <input placeholder="Optional note" value={description} onChange={e => setDescription(e.target.value)} />
+          </div>
+
           {type === 'EXPENSE' && (
             <div className="form-group">
-              <label className="form-label">Psychology &amp; Emotion Tag (Video 12)</label>
+              <label className="form-label">Spend Classification</label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
                 {[
                   { tag: 'NEED', label: '🛡️ Need' },
@@ -239,10 +270,10 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
                     style={{
                       padding: '8px 4px',
                       borderRadius: 'var(--radius-md)',
-                      background: spendEmotionTag === item.tag ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.02)',
-                      border: spendEmotionTag === item.tag ? '1px solid var(--border-default)' : '1px solid var(--border-subtle)',
-                      color: spendEmotionTag === item.tag ? '#fff' : 'var(--text-secondary)',
-                      fontSize: '0.74rem',
+                      background: spendEmotionTag === item.tag ? 'var(--accent-primary-dim)' : 'var(--bg-secondary)',
+                      border: spendEmotionTag === item.tag ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                      color: spendEmotionTag === item.tag ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      fontSize: '0.76rem',
                       fontWeight: 700,
                       cursor: 'pointer',
                     }}
@@ -254,12 +285,12 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
-            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={loading}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={loading}>
-              <Check size={16} /> Save Record
+              <Check size={16} /> {loading ? 'Saving...' : 'Save Record'}
             </button>
           </div>
         </form>
@@ -269,22 +300,35 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
 }
 
 export function LedgerPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { transactions, accounts, categories, deleteTransaction, salaryCycles, settings } = useData();
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<string>('ALL');
-  const [filterAccount, setFilterAccount] = useState<string>('');
+  const [filterAccount, setFilterAccount] = useState<string>(() => searchParams.get('account') || '');
   const [filterCategory, setFilterCategory] = useState<string>('');
   const [filterEmotion, setFilterEmotion] = useState<string>('ALL');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'AMOUNT_ASC'>('DATE_DESC');
   const [page, setPage] = useState(0);
 
   useEffect(() => {
+    const accParam = searchParams.get('account');
+    if (accParam !== null) {
+      setFilterAccount(accParam);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     setPage(0);
-  }, [search, filterType, filterAccount, filterCategory, filterEmotion]);
+  }, [search, filterType, filterAccount, filterCategory, filterEmotion, dateFrom, dateTo, sortBy]);
+
   const [showModal, setShowModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showJoylessModal, setShowJoylessModal] = useState(false);
-  const [showForensics, setShowForensics] = useState(true);
+  const [showForensics, setShowForensics] = useState(false);
   const [editTxn, setEditTxn] = useState<Transaction | undefined>();
+  const [pendingDeleteTxn, setPendingDeleteTxn] = useState<Transaction | null>(null);
 
   const currency = settings?.currency || 'INR';
   const masked = settings?.mask_amounts || false;
@@ -293,7 +337,6 @@ export function LedgerPage() {
   const cycleSalary = activeCycle?.salary_paise || 3220000;
   const cyclePlayJar = activeCycle?.jar_amounts?.PLAY || activeCycle?.jar_amounts?.WANTS || Math.floor(cycleSalary * 0.1);
 
-  // 7-Day Velocity calculation
   const velocityMetrics = useMemo(() => {
     const cycleStart = activeCycle?.cycle_start_date || format(startOfMonth(new Date()), 'yyyy-MM-dd');
     const startMs = new Date(cycleStart + 'T00:00:00Z').getTime();
@@ -329,11 +372,13 @@ export function LedgerPage() {
   const filtered = useMemo(() => {
     let txns = transactions.filter(t => !t.deleted_at);
     if (filterType !== 'ALL') txns = txns.filter(t => t.type === filterType);
-    if (filterAccount) txns = txns.filter(t => t.account_id === filterAccount);
+    if (filterAccount) txns = txns.filter(t => t.account_id === filterAccount || t.to_account_id === filterAccount);
     if (filterCategory) txns = txns.filter(t => t.category_id === filterCategory);
     if (filterEmotion !== 'ALL') {
       txns = txns.filter(t => (t as any).spend_emotion_tag === filterEmotion);
     }
+    if (dateFrom) txns = txns.filter(t => t.local_date >= dateFrom);
+    if (dateTo) txns = txns.filter(t => t.local_date <= dateTo);
     if (search) {
       const q = search.toLowerCase();
       txns = txns.filter(t =>
@@ -342,14 +387,19 @@ export function LedgerPage() {
         (t as any).rrn?.toLowerCase().includes(q)
       );
     }
-    return txns;
-  }, [transactions, filterType, filterAccount, filterCategory, filterEmotion, search]);
+
+    const sorted = [...txns];
+    if (sortBy === 'DATE_DESC') sorted.sort((a, b) => b.local_date.localeCompare(a.local_date) || b.created_at - a.created_at);
+    if (sortBy === 'DATE_ASC') sorted.sort((a, b) => a.local_date.localeCompare(b.local_date) || a.created_at - b.created_at);
+    if (sortBy === 'AMOUNT_DESC') sorted.sort((a, b) => b.amount_minor - a.amount_minor);
+    if (sortBy === 'AMOUNT_ASC') sorted.sort((a, b) => a.amount_minor - b.amount_minor);
+    return sorted;
+  }, [transactions, filterType, filterAccount, filterCategory, filterEmotion, dateFrom, dateTo, search, sortBy]);
 
   const paginated = filtered.slice(0, (page + 1) * PAGE_SIZE);
   const totalExpense = filtered.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + t.amount_minor, 0);
   const totalIncome = filtered.filter(t => t.type === 'INCOME').reduce((s, t) => s + t.amount_minor, 0);
 
-  // Group by date
   const grouped = useMemo(() => {
     const groups: Record<string, typeof filtered> = {};
     paginated.forEach(txn => {
@@ -357,213 +407,236 @@ export function LedgerPage() {
       if (!groups[d]) groups[d] = [];
       groups[d].push(txn);
     });
-    return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
-  }, [paginated]);
+    const entries = Object.entries(groups);
+    if (sortBy === 'DATE_ASC') return entries.sort((a, b) => a[0].localeCompare(b[0]));
+    if (sortBy === 'DATE_DESC') return entries.sort((a, b) => b[0].localeCompare(a[0]));
+    return entries;
+  }, [paginated, sortBy]);
+
+  const hasActiveFilters = Boolean(search || filterType !== 'ALL' || filterAccount || filterCategory || filterEmotion !== 'ALL' || dateFrom || dateTo);
+
+  const resetFilters = () => {
+    setSearch('');
+    setFilterType('ALL');
+    setFilterAccount('');
+    setFilterCategory('');
+    setFilterEmotion('ALL');
+    setDateFrom('');
+    setDateTo('');
+    if (searchParams.has('account')) {
+      searchParams.delete('account');
+      setSearchParams(searchParams);
+    }
+  };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
-            Transactions
+          <h1 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.65rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
+            Transactions &amp; Ledger
           </h1>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-            All your income, expense, and transfer records with emotion tags &amp; bank reconciliation
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+            Double-entry records, bank statement reconciliation, and spend forensics
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
-            className="btn btn-ghost"
+            type="button"
+            className={`btn btn-sm ${showForensics ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setShowForensics(!showForensics)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--neon-cyan)' }}
           >
-            <Activity size={16} /> {showForensics ? 'Hide Forensics' : 'Show Forensics'}
+            <Activity size={15} /> {showForensics ? 'Hide Forensics' : 'Cycle Forensics'}
           </button>
           <button
-            className="btn btn-secondary"
+            type="button"
+            className="btn btn-sm btn-secondary"
             onClick={() => setShowJoylessModal(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--neon-rose)' }}
+            style={{ color: 'var(--accent-danger)' }}
           >
-            <HeartCrack size={16} /> Joyless Leak Review
+            <HeartCrack size={15} /> Joyless Leaks
           </button>
           <button
-            className="btn btn-secondary"
+            type="button"
+            className="btn btn-sm btn-secondary"
             onClick={() => setShowImportModal(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <Upload size={16} /> Import Statement
+            <Upload size={15} /> Import Statement
           </button>
           <button
-            className="btn btn-primary"
+            type="button"
+            className="btn btn-sm btn-primary"
             onClick={() => { setEditTxn(undefined); setShowModal(true); }}
           >
-            <Plus size={16} /> New Transaction
+            <Plus size={15} /> New Transaction
           </button>
         </div>
       </div>
 
-      {/* 7-Day Velocity Bar (Spec §5.14 & §8.4) */}
+      {/* 7-Day Velocity Bar */}
       <div
-        className="cyber-card"
+        className="fintech-card"
         style={{
-          padding: '12px 18px',
-          background: velocityMetrics.isAlert ? 'rgba(239, 68, 68, 0.08)' : 'rgba(6, 182, 212, 0.05)',
-          border: velocityMetrics.isAlert ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid var(--glass-border)',
+          padding: '14px 18px',
+          background: velocityMetrics.isAlert ? 'var(--accent-danger-dim)' : 'var(--bg-card)',
+          borderColor: velocityMetrics.isAlert ? 'var(--accent-danger)' : 'var(--border-color)',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {velocityMetrics.isAlert ? <Flame size={16} style={{ color: 'var(--neon-rose)' }} /> : <Activity size={16} style={{ color: 'var(--neon-cyan)' }} />}
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#f1f5f9' }}>
-              7-Day Discretionary Velocity Indicator (Video 12)
+            {velocityMetrics.isAlert
+              ? <Flame size={16} style={{ color: 'var(--accent-danger)' }} />
+              : <Activity size={16} style={{ color: 'var(--accent-blue)' }} />}
+            <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              7-Day Discretionary Velocity
             </span>
             {velocityMetrics.isAlert && (
-              <span className="badge badge-rose" style={{ fontSize: '0.68rem' }}>
-                Alert: &gt;50% spent in first 7 days
-              </span>
+              <span className="badge badge-rose">Alert: &gt;50% spent in first 7 days</span>
             )}
           </div>
-          <span style={{ fontFamily: 'var(--font-outfit)', fontSize: '0.85rem', fontWeight: 800, color: velocityMetrics.isAlert ? 'var(--neon-rose)' : 'var(--neon-cyan)' }}>
+          <span className="tabular-nums" style={{ fontFamily: 'var(--font-outfit)', fontSize: '0.86rem', fontWeight: 800, color: velocityMetrics.isAlert ? 'var(--accent-danger)' : 'var(--accent-blue)' }}>
             {velocityMetrics.velocityPct}% of Play Budget Spent
           </span>
         </div>
 
-        <div style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
+        <div className="cyber-progress-track" style={{ height: 6 }}>
           <div
+            className="cyber-progress-fill"
             style={{
-              height: '100%',
               width: `${Math.min(100, velocityMetrics.velocityPct)}%`,
-              background: velocityMetrics.isAlert ? 'var(--neon-rose)' : 'var(--neon-cyan)',
-              transition: 'width 0.4s ease',
+              background: velocityMetrics.isAlert ? 'var(--accent-danger)' : 'var(--accent-blue)',
             }}
           />
         </div>
       </div>
 
-      {/* Cycle Forensics Card (§7) */}
       {showForensics && (
         <CycleForensicsCard onOpenJoylessReview={() => setShowJoylessModal(true)} />
       )}
 
-      {/* 3D Summary Cards */}
+      {/* Summary Cards */}
       <div className="bento-grid">
         <div className="col-span-4">
-          <Tilt3DCard>
-            <div className="cyber-card">
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-emerald)' }} />
-              <div className="stat-label">
-                <span>Total Income</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-emerald-glow)', color: 'var(--neon-emerald)' }}>
-                  <ArrowDownRight size={18} />
-                </div>
+          <div className="fintech-card">
+            <div className="stat-label">
+              <span>Filtered Income</span>
+              <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-mint-dim)', color: 'var(--accent-mint)' }}>
+                <ArrowDownRight size={16} />
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-emerald)' }}>
-                +{formatMoney(totalIncome, currency, masked)}
-              </div>
-              <div className="stat-trend positive">{filtered.filter(t => t.type === 'INCOME').length} income records</div>
             </div>
-          </Tilt3DCard>
+            <div className="stat-value" style={{ color: 'var(--accent-mint)' }}>
+              +{formatMoney(totalIncome, currency, masked)}
+            </div>
+            <div className="stat-trend positive">{filtered.filter(t => t.type === 'INCOME').length} income records</div>
+          </div>
         </div>
 
         <div className="col-span-4">
-          <Tilt3DCard>
-            <div className="cyber-card">
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-rose)' }} />
-              <div className="stat-label">
-                <span>Total Expenses</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-rose-glow)', color: 'var(--neon-rose)' }}>
-                  <ArrowUpRight size={18} />
-                </div>
+          <div className="fintech-card">
+            <div className="stat-label">
+              <span>Filtered Expenses</span>
+              <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-danger-dim)', color: 'var(--accent-danger)' }}>
+                <ArrowUpRight size={16} />
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-rose)' }}>
-                -{formatMoney(totalExpense, currency, masked)}
-              </div>
-              <div className="stat-trend negative">{filtered.filter(t => t.type === 'EXPENSE').length} expense records</div>
             </div>
-          </Tilt3DCard>
+            <div className="stat-value" style={{ color: 'var(--accent-danger)' }}>
+              -{formatMoney(totalExpense, currency, masked)}
+            </div>
+            <div className="stat-trend negative">{filtered.filter(t => t.type === 'EXPENSE').length} expense records</div>
+          </div>
         </div>
 
         <div className="col-span-4">
-          <Tilt3DCard>
-            <div className="cyber-card">
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-cyan)' }} />
-              <div className="stat-label">
-                <span>Net Cashflow</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-cyan-glow)', color: 'var(--neon-cyan)' }}>
-                  <ArrowLeftRight size={18} />
-                </div>
+          <div className="fintech-card">
+            <div className="stat-label">
+              <span>Net Cash Flow</span>
+              <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-blue-dim)', color: 'var(--accent-blue)' }}>
+                <ArrowLeftRight size={16} />
               </div>
-              <div className="stat-value" style={{ color: totalIncome - totalExpense >= 0 ? 'var(--neon-cyan)' : 'var(--neon-rose)' }}>
-                {formatMoney(totalIncome - totalExpense, currency, masked)}
-              </div>
-              <div className="stat-trend neutral">Remaining cashflow in selected view</div>
             </div>
-          </Tilt3DCard>
+            <div className="stat-value" style={{ color: totalIncome - totalExpense >= 0 ? 'var(--accent-blue)' : 'var(--accent-danger)' }}>
+              {formatMoney(totalIncome - totalExpense, currency, masked)}
+            </div>
+            <div className="stat-trend neutral">{filtered.length} matching records</div>
+          </div>
         </div>
       </div>
 
-      {/* Cyber Filter Bar */}
-      <div className="cyber-card" style={{ padding: '16px 20px' }}>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* Search Box */}
-          <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
-            <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
+      {/* Filter & Search Bar */}
+      <div className="fintech-card" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1 1 240px' }}>
+            <Search size={16} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
             <input
-              placeholder="Search merchant, RRN, tags..."
+              placeholder="Search merchant, description, or RRN..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              style={{ paddingLeft: 42 }}
+              style={{ paddingLeft: 40 }}
             />
           </div>
 
-          {/* Type Selector Pills */}
-          <div style={{ display: 'flex', gap: 4 }}>
+          <div style={{ display: 'flex', gap: 4, background: 'var(--bg-secondary)', padding: 4, borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
             {['ALL', 'EXPENSE', 'INCOME', 'TRANSFER'].map(t => (
               <button
                 key={t}
+                type="button"
                 onClick={() => setFilterType(t)}
-                className={`btn btn-sm ${filterType === t ? 'btn-primary' : 'btn-ghost'}`}
-                style={{ fontSize: '0.78rem' }}
+                className={`btn btn-xs ${filterType === t ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ border: 'none' }}
               >
-                {t}
+                {t === 'ALL' ? 'All' : t.charAt(0) + t.slice(1).toLowerCase()}
               </button>
             ))}
           </div>
 
-          {/* Emotion Tag Filter */}
-          <select value={filterEmotion} onChange={e => setFilterEmotion(e.target.value)} style={{ width: 150 }}>
-            <option value="ALL">All Emotion Tags</option>
+          {hasActiveFilters && (
+            <button type="button" className="btn btn-xs btn-secondary" onClick={resetFilters}>
+              <RotateCcw size={12} /> Reset Filters
+            </button>
+          )}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+          <select aria-label="Filter by account" value={filterAccount} onChange={e => setFilterAccount(e.target.value)}>
+            <option value="">All Accounts</option>
+            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+
+          <select aria-label="Filter by category" value={filterCategory} onChange={e => setFilterCategory(e.target.value)}>
+            <option value="">All Categories</option>
+            {uniqueFilterCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+
+          <select aria-label="Filter by classification" value={filterEmotion} onChange={e => setFilterEmotion(e.target.value)}>
+            <option value="ALL">All Spend Tags</option>
             <option value="NEED">🛡️ Needs</option>
             <option value="PLANNED_WANT">✨ Planned Wants</option>
             <option value="REGRET_LEAK">💔 Joyless Leaks</option>
             <option value="UNPLANNED_TRANSFER">💸 Transfers</option>
           </select>
 
-          {/* Account Filter */}
-          <select value={filterAccount} onChange={e => setFilterAccount(e.target.value)} style={{ width: 160 }}>
-            <option value="">All Accounts</option>
-            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          <input type="date" aria-label="From date" title="From date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+          <input type="date" aria-label="To date" title="To date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
 
-          {/* Category Filter */}
-          <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} style={{ width: 160 }}>
-            <option value="">All Categories</option>
-            {uniqueFilterCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <select aria-label="Sort transactions" value={sortBy} onChange={e => setSortBy(e.target.value as any)}>
+            <option value="DATE_DESC">Newest First</option>
+            <option value="DATE_ASC">Oldest First</option>
+            <option value="AMOUNT_DESC">Highest Amount</option>
+            <option value="AMOUNT_ASC">Lowest Amount</option>
           </select>
         </div>
       </div>
 
-      {/* Grouped Timeline Stream */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {/* Grouped Transaction Stream */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {grouped.map(([dateStr, txns]) => (
           <div key={dateStr}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-              <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--neon-cyan)', boxShadow: '0 0 8px var(--neon-cyan)' }} />
-              <span style={{ fontFamily: 'var(--font-outfit)', fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-secondary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <span style={{ fontFamily: 'var(--font-outfit)', fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
                 {dateStr}
               </span>
-              <span className="badge badge-cyan">{txns.length} entries</span>
+              <span className="badge badge-purple">{txns.length} {txns.length === 1 ? 'entry' : 'entries'}</span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -571,8 +644,10 @@ export function LedgerPage() {
                 const isExpense = txn.type === 'EXPENSE';
                 const isIncome = txn.type === 'INCOME';
                 const sign = isExpense ? '-' : isIncome ? '+' : '';
-                const color = isExpense ? 'var(--neon-rose)' : isIncome ? 'var(--neon-emerald)' : 'var(--neon-cyan)';
+                const color = isExpense ? 'var(--accent-danger)' : isIncome ? 'var(--accent-mint)' : 'var(--accent-blue)';
+                const bg = isExpense ? 'var(--accent-danger-dim)' : isIncome ? 'var(--accent-mint-dim)' : 'var(--accent-blue-dim)';
                 const acc = accounts.find(a => a.id === txn.account_id);
+                const toAcc = txn.to_account_id ? accounts.find(a => a.id === txn.to_account_id) : null;
 
                 const emotionTag = (txn as any).spend_emotion_tag || (txn.need_want === 'NEED' ? 'NEED' : 'PLANNED_WANT');
                 const paymentRail = (txn as any).payment_rail;
@@ -581,103 +656,92 @@ export function LedgerPage() {
                 return (
                   <div
                     key={txn.id}
-                    className="cyber-card"
+                    className="fintech-card"
                     style={{
-                      padding: '12px 18px',
+                      padding: '12px 16px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      gap: 12,
                       borderRadius: 'var(--radius-md)',
-                      transition: 'transform 0.15s ease',
                     }}
-                    onMouseEnter={e => { e.currentTarget.style.transform = 'translateX(4px)'; }}
-                    onMouseLeave={e => { e.currentTarget.style.transform = 'translateX(0)'; }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                       <div
                         style={{
-                          width: 38,
-                          height: 38,
-                          borderRadius: 10,
-                          background: isExpense ? 'var(--neon-rose-glow)' : isIncome ? 'var(--neon-emerald-glow)' : 'var(--neon-cyan-glow)',
+                          width: 40,
+                          height: 40,
+                          borderRadius: 12,
+                          background: bg,
                           color,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontWeight: 800,
+                          flexShrink: 0,
+                          fontSize: '1.05rem',
                         }}
                       >
-                        {isExpense ? <ArrowUpRight size={18} /> : isIncome ? <ArrowDownRight size={18} /> : <ArrowLeftRight size={18} />}
+                        {txn.category_id ? (
+                          getCategoryEmoji(txn.category_id, categories)
+                        ) : isExpense ? (
+                          <ArrowUpRight size={18} />
+                        ) : isIncome ? (
+                          <ArrowDownRight size={18} />
+                        ) : (
+                          <ArrowLeftRight size={18} />
+                        )}
                       </div>
 
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
-                          {txn.merchant || txn.description || 'Transaction'}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.93rem', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {txn.merchant || txn.description || getCategoryDisplayName(txn.category_id, categories)}
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-                          <span>{acc?.name || 'Account'}</span>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
+                          <span>{acc?.name || 'Account'}{toAcc ? ` → ${toAcc.name}` : ''}</span>
                           {txn.category_id && <span>• {getCategoryDisplayName(txn.category_id, categories)}</span>}
-
-                          {/* Payment Rail Badge */}
-                          {paymentRail && (
-                            <span className="badge badge-purple" style={{ fontSize: '0.68rem' }}>
-                              {paymentRail}
-                            </span>
-                          )}
-
-                          {/* Emotion Tag Badge */}
+                          {paymentRail && <span className="badge badge-purple" style={{ padding: '1px 7px', fontSize: '0.66rem' }}>{paymentRail}</span>}
                           {isExpense && (
                             <span
-                              className={`badge ${
-                                emotionTag === 'REGRET_LEAK'
-                                  ? 'badge-rose'
-                                  : emotionTag === 'NEED'
-                                  ? 'badge-cyan'
-                                  : 'badge-purple'
-                              }`}
-                              style={{ fontSize: '0.68rem' }}
+                              className={`badge ${emotionTag === 'REGRET_LEAK' ? 'badge-rose' : emotionTag === 'NEED' ? 'badge-cyan' : 'badge-purple'}`}
+                              style={{ padding: '1px 7px', fontSize: '0.66rem' }}
                             >
-                              {emotionTag === 'REGRET_LEAK' ? '💔 JOYLESS' : emotionTag}
+                              {emotionTag === 'REGRET_LEAK' ? '💔 Joyless' : emotionTag === 'NEED' ? 'Need' : 'Want'}
                             </span>
                           )}
-
-                          {/* RRN Badge */}
-                          {rrn && (
-                            <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
-                              RRN: {rrn}
-                            </span>
-                          )}
+                          {rrn && <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem' }}>RRN {rrn}</span>}
                         </div>
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
                       <div
+                        className="tabular-nums"
                         style={{
                           fontFamily: 'var(--font-outfit)',
                           fontWeight: 800,
-                          fontSize: '1.2rem',
+                          fontSize: '1.08rem',
                           color,
-                          letterSpacing: '-0.01em',
                         }}
                       >
-                        {sign}{formatMoney(txn.amount_minor, currency, masked)}
+                        {sign}{formatMoney(txn.amount_minor, txn.currency || currency, masked)}
                       </div>
 
                       <div style={{ display: 'flex', gap: 4 }}>
                         <button
                           type="button"
-                          className="btn-ghost btn-sm"
-                          style={{ padding: 6, borderRadius: 'var(--radius-sm)' }}
+                          className="icon-pill-btn"
+                          aria-label="Edit transaction"
+                          style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}
                           onClick={() => { setEditTxn(txn); setShowModal(true); }}
                         >
                           <Edit2 size={13} />
                         </button>
                         <button
                           type="button"
-                          className="btn-ghost btn-sm"
-                          style={{ padding: 6, borderRadius: 'var(--radius-sm)', color: 'var(--neon-rose)' }}
-                          onClick={() => { if (confirm('Delete this transaction?')) deleteTransaction(txn.id); }}
+                          className="icon-pill-btn"
+                          aria-label="Delete transaction"
+                          style={{ width: 32, height: 32, minWidth: 32, padding: 0, color: 'var(--accent-danger)' }}
+                          onClick={() => setPendingDeleteTxn(txn)}
                         >
                           <Trash2 size={13} />
                         </button>
@@ -691,33 +755,67 @@ export function LedgerPage() {
         ))}
 
         {grouped.length === 0 && (
-          <div className="cyber-card" style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)' }}>
-            <Clock size={36} style={{ margin: '0 auto 12px auto', color: 'var(--neon-cyan)', opacity: 0.7 }} />
-            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.2rem', fontWeight: 700, color: '#f1f5f9' }}>No Transactions Found</div>
-            <p style={{ fontSize: '0.85rem', marginTop: 4, maxWidth: 400, marginLeft: 'auto', marginRight: 'auto', marginBottom: 20 }}>
-              No transactions recorded yet. Add an expense or income to track your cashflow.
+          <div className="fintech-card" style={{ textAlign: 'center', padding: '54px 20px', color: 'var(--text-tertiary)' }}>
+            <Clock size={34} style={{ margin: '0 auto 12px auto', color: 'var(--accent-primary)', opacity: 0.7 }} />
+            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {hasActiveFilters ? 'No Matching Transactions' : 'No Transactions Recorded Yet'}
+            </div>
+            <p style={{ fontSize: '0.84rem', margin: '6px auto 18px auto', maxWidth: 420 }}>
+              {hasActiveFilters
+                ? 'Try clearing your search or filter criteria.'
+                : 'Add an expense, income, or import a bank CSV statement to populate your ledger.'}
             </p>
-            <button
-              className="btn btn-primary btn-md"
-              onClick={() => { setEditTxn(undefined); setShowModal(true); }}
-            >
-              <Plus size={16} /> Add First Transaction
-            </button>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
+              {hasActiveFilters && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
+                  Clear Filters
+                </button>
+              )}
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditTxn(undefined); setShowModal(true); }}>
+                <Plus size={15} /> Add Transaction
+              </button>
+            </div>
           </div>
         )}
 
         {filtered.length > paginated.length && (
-          <div style={{ textAlign: 'center', marginTop: 8 }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-md"
-              onClick={() => setPage(p => p + 1)}
-            >
+          <div style={{ textAlign: 'center', marginTop: 4 }}>
+            <button type="button" className="btn btn-secondary btn-md" onClick={() => setPage(p => p + 1)}>
               Load More ({filtered.length - paginated.length} remaining)
             </button>
           </div>
         )}
       </div>
+
+      {/* Delete Confirmation Modal (replaces window.confirm) */}
+      {pendingDeleteTxn && (
+        <div className="modal-overlay" onClick={() => setPendingDeleteTxn(null)}>
+          <div className="modal-content" role="dialog" aria-modal="true" aria-label="Delete transaction confirmation" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.15rem', fontWeight: 800, marginBottom: 8 }}>
+              Delete Transaction?
+            </h3>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: 18 }}>
+              This will remove <strong>{pendingDeleteTxn.merchant || pendingDeleteTxn.description || 'this transaction'}</strong> ({formatMoney(pendingDeleteTxn.amount_minor, pendingDeleteTxn.currency || currency, masked)}) and update your account balance.
+            </p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setPendingDeleteTxn(null)} style={{ flex: 1 }}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                style={{ flex: 1 }}
+                onClick={async () => {
+                  await deleteTransaction(pendingDeleteTxn.id);
+                  setPendingDeleteTxn(null);
+                }}
+              >
+                <Trash2 size={15} /> Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showModal && <TxnModal txn={editTxn} onClose={() => setShowModal(false)} />}
       {showImportModal && <ImportStatementModal onClose={() => setShowImportModal(false)} />}

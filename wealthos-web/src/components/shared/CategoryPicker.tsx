@@ -13,7 +13,6 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
 
-  // Deduplicate and filter categories for current type
   const availableCategories = useMemo(() => {
     const list = categories.filter(c => c.kind === type && !c.archived);
     const seen = new Set<string>();
@@ -26,7 +25,6 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
     });
   }, [categories, type]);
 
-  // Curated quick-select popular categories for rapid 1-tap entry in India
   const quickPillIds = useMemo(() => {
     if (type === 'INCOME') {
       return ['cat_income_0', 'cat_income_1', 'cat_income_2', 'cat_income_3'];
@@ -51,7 +49,6 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
       .filter((c): c is Category => Boolean(c));
   }, [quickPillIds, availableCategories]);
 
-  // Filtered list for the modal search
   const filteredModalCategories = useMemo(() => {
     if (!search.trim()) return availableCategories;
     const q = search.toLowerCase();
@@ -66,11 +63,11 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {/* 1-Tap Quick Select Pills */}
+      {/* Quick Select Pills */}
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 7, fontSize: '0.78rem', color: 'var(--text-tertiary)', fontWeight: 600 }}>
-          <Sparkles size={13} style={{ color: 'var(--neon-cyan)' }} />
-          <span>Quick 1-Tap Select:</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 7, fontSize: '0.76rem', color: 'var(--text-tertiary)', fontWeight: 600 }}>
+          <Sparkles size={13} style={{ color: 'var(--accent-primary)' }} />
+          <span>Quick Select</span>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {quickPillCategories.map(cat => {
@@ -87,22 +84,17 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
                   gap: 6,
                   padding: '5px 11px',
                   borderRadius: 'var(--radius-pill)',
-                  fontSize: '0.82rem',
+                  fontSize: '0.8rem',
                   fontWeight: isSelected ? 700 : 500,
                   cursor: 'pointer',
-                  border: isSelected
-                    ? '1.5px solid var(--neon-cyan)'
-                    : '1px solid rgba(255, 255, 255, 0.08)',
-                  background: isSelected
-                    ? 'rgba(0, 240, 255, 0.18)'
-                    : 'rgba(255, 255, 255, 0.04)',
-                  color: isSelected ? '#ffffff' : 'var(--text-secondary)',
-                  boxShadow: isSelected ? '0 0 12px rgba(0, 240, 255, 0.35)' : 'none',
-                  transition: 'all 0.18s ease',
+                  border: isSelected ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                  background: isSelected ? 'var(--accent-primary-dim)' : 'var(--bg-secondary)',
+                  color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  transition: 'all 0.15s ease',
                 }}
               >
                 <span>{label}</span>
-                {isSelected && <Check size={13} style={{ color: 'var(--neon-cyan)' }} />}
+                {isSelected && <Check size={12} style={{ color: 'var(--accent-primary)' }} />}
               </button>
             );
           })}
@@ -119,29 +111,25 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '11px 14px',
+            padding: '10px 14px',
             borderRadius: 'var(--radius-md)',
-            border: value ? '1.5px solid var(--neon-cyan)' : '1px solid var(--glass-border)',
-            background: value ? 'rgba(0, 240, 255, 0.06)' : 'rgba(255, 255, 255, 0.03)',
+            border: value ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-color)',
+            background: value ? 'var(--accent-primary-dim)' : 'var(--bg-inset)',
             color: value ? 'var(--text-primary)' : 'var(--text-tertiary)',
             cursor: 'pointer',
             textAlign: 'left',
-            transition: 'border 0.2s, background 0.2s',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             {value ? (
               <>
-                <span style={{ fontSize: '1.25rem', lineHeight: 1 }}>{selectedEmoji}</span>
-                <span style={{ fontWeight: 700, fontSize: '0.92rem', color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>{selectedEmoji}</span>
+                <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {selectedLabel}
-                </span>
-                <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: 999, background: 'rgba(0, 240, 255, 0.15)', color: 'var(--neon-cyan)', fontWeight: 600 }}>
-                  Selected
                 </span>
               </>
             ) : (
-              <span style={{ fontSize: '0.88rem' }}>👉 Click to browse all categories with emojis...</span>
+              <span style={{ fontSize: '0.86rem' }}>Browse all categories...</span>
             )}
           </div>
           <ChevronDown size={16} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
@@ -152,14 +140,9 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
             type="button"
             onClick={() => onChange('')}
             title="Clear category"
-            style={{
-              padding: '10px 12px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              background: 'rgba(255, 255, 255, 0.04)',
-              color: 'var(--text-tertiary)',
-              cursor: 'pointer',
-            }}
+            aria-label="Clear category"
+            className="btn btn-secondary btn-sm"
+            style={{ padding: '0 10px', height: 42 }}
           >
             <X size={16} />
           </button>
@@ -168,56 +151,44 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
 
       {/* Visual Category Grid Modal */}
       {isOpen && (
-        <div
-          className="modal-overlay"
-          style={{ zIndex: 1200 }}
-          onClick={() => setIsOpen(false)}
-        >
+        <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={() => setIsOpen(false)}>
           <div
             className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Choose category"
             style={{ maxWidth: 620, maxHeight: '85vh', display: 'flex', flexDirection: 'column', gap: 16 }}
             onClick={e => e.stopPropagation()}
           >
-            {/* Modal Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
+                <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>
                   Choose {type === 'INCOME' ? 'Income' : 'Expense'} Category
                 </h3>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', margin: '2px 0 0 0' }}>
-                  Click any category to select it instantly
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
+                  Click any category to select
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="btn-ghost"
-                style={{ padding: 6, borderRadius: '50%' }}
+                className="icon-pill-btn"
+                aria-label="Close category picker"
+                style={{ width: 34, height: 34, minWidth: 34, padding: 0 }}
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Live Search Bar */}
             <div style={{ position: 'relative' }}>
-              <Search
-                size={16}
-                style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }}
-              />
+              <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
               <input
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Search category (e.g. food, fuel, rent, eb, salary)..."
+                placeholder="Search category (food, fuel, rent, salary)..."
                 autoFocus
-                style={{
-                  width: '100%',
-                  paddingLeft: 38,
-                  paddingRight: 36,
-                  borderRadius: 'var(--radius-md)',
-                  background: 'rgba(255, 255, 255, 0.04)',
-                  border: '1px solid var(--glass-border)',
-                }}
+                style={{ paddingLeft: 38, paddingRight: 36 }}
               />
               {search && (
                 <button
@@ -230,13 +201,11 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
               )}
             </div>
 
-            {/* Visual Grid */}
-            <div style={{ overflowY: 'auto', maxHeight: '55vh', paddingRight: 4, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 10 }}>
+            <div style={{ overflowY: 'auto', maxHeight: '55vh', paddingRight: 4, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))', gap: 10 }}>
               {filteredModalCategories.map(cat => {
                 const isSelected = value === cat.id;
                 const displayName = getCategoryDisplayName(cat.id, categories);
                 const emoji = getCategoryEmoji(cat.id, categories);
-                // Clean name without leading emoji for card title
                 const cleanName = displayName.replace(/^\p{Extended_Pictographic}\s*/u, '');
 
                 return (
@@ -255,22 +224,20 @@ export function CategoryPicker({ type, value, onChange, categories }: CategoryPi
                       borderRadius: 'var(--radius-md)',
                       textAlign: 'left',
                       cursor: 'pointer',
-                      border: isSelected ? '1.5px solid var(--neon-cyan)' : '1px solid var(--glass-border)',
-                      background: isSelected ? 'rgba(0, 240, 255, 0.16)' : 'rgba(255, 255, 255, 0.03)',
-                      boxShadow: isSelected ? '0 0 14px rgba(0, 240, 255, 0.25)' : 'none',
-                      transition: 'all 0.16s ease',
-                      position: 'relative',
+                      border: isSelected ? '1.5px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                      background: isSelected ? 'var(--accent-primary-dim)' : 'var(--bg-secondary)',
+                      transition: 'all 0.15s ease',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center', marginBottom: 6 }}>
-                      <span style={{ fontSize: '1.6rem', lineHeight: 1 }}>{emoji}</span>
+                      <span style={{ fontSize: '1.5rem', lineHeight: 1 }}>{emoji}</span>
                       {isSelected && (
-                        <div style={{ width: 18, height: 18, borderRadius: '50%', background: 'var(--neon-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Check size={12} color="#000" strokeWidth={3} />
+                        <div style={{ width: 18, height: 18, borderRadius: '50%', background: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Check size={12} color="#FFFFFF" strokeWidth={3} />
                         </div>
                       )}
                     </div>
-                    <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#f8fafc', lineHeight: 1.25 }}>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.25 }}>
                       {cleanName}
                     </span>
                     {cat.need_want && (

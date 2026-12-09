@@ -1,7 +1,16 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useData } from '../../hooks/useData';
-import { formatMoney, parseMoney, ACCOUNT_TYPE_LABELS, POPULAR_BANKS, getBankColor, type Account, type AccountType, type AccountRole } from '../../types';
-import { Tilt3DCard } from '../shared/Tilt3DCard';
+import {
+  formatMoney,
+  parseMoney,
+  ACCOUNT_TYPE_LABELS,
+  POPULAR_BANKS,
+  getBankColor,
+  type Account,
+  type AccountType,
+  type AccountRole,
+} from '../../types';
 import { NightlyCheckInModal } from '../shared/NightlyCheckInModal';
 import {
   Plus,
@@ -14,53 +23,54 @@ import {
   Shield,
   Building2,
   AlertTriangle,
-  ArrowRight,
-  ArrowDownRight,
   CheckCircle2,
   Moon,
   Zap,
   Sliders,
   Copy,
   Info,
+  ArrowUpRight,
 } from 'lucide-react';
 
-const ACCOUNT_TYPES: AccountType[] = ['BANK','CASH','UPI_WALLET','SAVINGS','CREDIT_CARD','INVESTMENT','LOAN','OTHER_ASSET','OTHER_LIABILITY'];
+const ACCOUNT_TYPES: AccountType[] = [
+  'BANK', 'CASH', 'UPI_WALLET', 'SAVINGS', 'CREDIT_CARD', 'INVESTMENT', 'LOAN', 'OTHER_ASSET', 'OTHER_LIABILITY',
+];
 
 export const ACCOUNT_ROLES: { id: AccountRole; label: string; desc: string; badge: string; color: string }[] = [
   {
     id: 'INCOME_VAULT',
     label: 'Income Vault (Salary Account)',
-    desc: 'Primary salary credit account. Do NOT link daily UPI apps here.',
+    desc: 'Primary salary credit account. Do not link daily UPI apps here.',
     badge: 'Vault 🛡️',
-    color: 'var(--neon-amber)',
+    color: 'var(--accent-orange)',
   },
   {
     id: 'DAILY_UPI_SPEND',
     label: 'Daily UPI Spend Account',
     desc: 'Linked to UPI & UPI Lite apps for everyday scans and groceries.',
     badge: 'Daily UPI ⚡',
-    color: 'var(--neon-cyan)',
+    color: 'var(--accent-blue)',
   },
   {
     id: 'EMERGENCY_RESERVE',
     label: 'Emergency Reserve Account',
     desc: 'Auto-sweep FD, RD, or liquid fund for 3–7 months safety runway.',
     badge: 'Emergency 🛟',
-    color: 'var(--neon-emerald)',
+    color: 'var(--accent-mint)',
   },
   {
     id: 'WEALTH_PORTFOLIO',
     label: 'Wealth & Investment Account',
     desc: 'Mutual funds, index SIPs, gold, long-term wealth growth.',
     badge: 'Wealth 📈',
-    color: 'var(--neon-purple)',
+    color: 'var(--accent-primary)',
   },
   {
     id: 'LIABILITY_LOAN',
     label: 'Liability & Credit Cards',
     desc: 'Credit cards, personal loans, vehicle EMIs, BNPL accounts.',
     badge: 'Liability 💳',
-    color: 'var(--neon-rose)',
+    color: 'var(--accent-danger)',
   },
 ];
 
@@ -79,66 +89,74 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) { setError('Name is required'); return; }
+    if (loading) return;
+    if (!name.trim()) { setError('Account name is required.'); return; }
     setLoading(true);
-    const now = Date.now();
-    const roleToSave = (role as AccountRole) || null;
+    try {
+      const now = Date.now();
+      const roleToSave = (role as AccountRole) || null;
 
-    if (account) {
-      await updateAccount(account.id, {
-        name: name.trim(),
-        type,
-        account_role: roleToSave,
-        institution: institution || null,
-        last_four: lastFour || null,
-        include_in_net_worth: includeNW,
-        updated_at: now,
-      });
-    } else {
-      await addAccount({
-        id: Math.random().toString(36).substring(2) + Date.now(),
-        name: name.trim(),
-        type,
-        account_role: roleToSave,
-        institution: institution || null,
-        last_four: lastFour || null,
-        opening_balance_minor: parseMoney(balance || '0', currency),
-        currency,
-        include_in_net_worth: includeNW,
-        include_in_stats: true,
-        archived: false,
-        created_at: now,
-        updated_at: now,
-      });
+      if (account) {
+        await updateAccount(account.id, {
+          name: name.trim(),
+          type,
+          account_role: roleToSave,
+          institution: institution.trim() || null,
+          last_four: lastFour.trim() || null,
+          include_in_net_worth: includeNW,
+          updated_at: now,
+        });
+      } else {
+        await addAccount({
+          id: Math.random().toString(36).substring(2) + Date.now(),
+          name: name.trim(),
+          type,
+          account_role: roleToSave,
+          institution: institution.trim() || null,
+          last_four: lastFour.trim() || null,
+          opening_balance_minor: parseMoney(balance || '0', currency),
+          currency,
+          include_in_net_worth: includeNW,
+          include_in_stats: true,
+          archived: false,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to save account.');
+      setLoading(false);
     }
-    setLoading(false);
-    onClose();
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+    <div className="modal-overlay" onClick={() => !loading && onClose()}>
+      <div className="modal-content" role="dialog" aria-modal="true" aria-label={account ? 'Edit account' : 'Add account'} onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800 }}>
             {account ? 'Edit Account' : 'Add New Account'}
           </h2>
-          <button type="button" onClick={onClose} className="btn-ghost" style={{ padding: 6, borderRadius: '50%' }}>
-            <X size={18} />
+          <button type="button" onClick={onClose} disabled={loading} className="icon-pill-btn" aria-label="Close modal" style={{ width: 34, height: 34, minWidth: 34, padding: 0 }}>
+            <X size={16} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
-          {error && <div style={{ color: 'var(--neon-rose)', fontSize: '0.82rem', marginBottom: 14 }}>{error}</div>}
+          {error && (
+            <div role="alert" style={{ color: 'var(--accent-danger)', background: 'var(--accent-danger-dim)', padding: '9px 12px', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', marginBottom: 14 }}>
+              {error}
+            </div>
+          )}
 
           <div className="form-group">
             <label className="form-label">Account / Wallet Name *</label>
-            <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Axis Bank, HDFC Salary, Cash" autoFocus />
+            <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Axis Salary, HDFC Savings, Cash" autoFocus required />
           </div>
 
-          {/* Account Role Selector (§8.6) */}
           <div className="form-group">
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Shield size={14} style={{ color: 'var(--neon-cyan)' }} /> Strategic Account Role (§8.6)
+              <Shield size={14} style={{ color: 'var(--accent-primary)' }} /> Strategic Account Role
             </label>
             <select value={role} onChange={e => setRole(e.target.value as AccountRole | '')}>
               <option value="">General Account (No designated role)</option>
@@ -148,26 +166,25 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
             </select>
           </div>
 
-          {/* Vault Isolation Warning (§8.6, Video 1 & 14) */}
           {role === 'INCOME_VAULT' && (
             <div
               style={{
                 padding: '10px 14px',
                 borderRadius: 'var(--radius-md)',
-                background: 'rgba(245, 158, 11, 0.1)',
-                border: '1px solid rgba(245, 158, 11, 0.3)',
+                background: 'var(--accent-orange-dim)',
+                border: '1px solid var(--accent-orange)',
                 fontSize: '0.78rem',
-                color: '#fef3c7',
-                lineHeight: 1.4,
+                color: 'var(--text-primary)',
+                lineHeight: 1.45,
                 marginBottom: 14,
                 display: 'flex',
                 gap: 8,
                 alignItems: 'flex-start',
               }}
             >
-              <AlertTriangle size={16} style={{ color: 'var(--neon-amber)', flexShrink: 0, marginTop: 2 }} />
+              <AlertTriangle size={16} style={{ color: 'var(--accent-orange)', flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong>Vault Isolation Protocol:</strong> Do not link everyday UPI apps (GPay, PhonePe, Paytm) to this vault account. Keeps your primary salary isolated from continuous micro-leaks and balance drain.
+                <strong>Vault Isolation Protocol:</strong> Keep everyday UPI apps unlinked from this vault account to prevent accidental balance drain.
               </div>
             </div>
           )}
@@ -187,10 +204,9 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
             )}
           </div>
 
-          {/* Quick Bank Presets */}
           <div className="form-group">
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Building2 size={13} style={{ color: 'var(--neon-cyan)' }} /> Popular Banks (1-Click Fill)
+              <Building2 size={13} style={{ color: 'var(--accent-primary)' }} /> Quick Fill Institution (Manual Record)
             </label>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
               {POPULAR_BANKS.map(bank => {
@@ -211,15 +227,13 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
                       borderRadius: 'var(--radius-pill)',
                       fontSize: '0.75rem',
                       fontWeight: 600,
-                      border: isSelected ? `1px solid ${bank.color}` : '1px solid var(--glass-border)',
-                      background: isSelected ? bank.badgeBg : 'rgba(255, 255, 255, 0.04)',
+                      border: isSelected ? `1.5px solid ${bank.color}` : '1px solid var(--border-color)',
+                      background: isSelected ? bank.badgeBg : 'var(--bg-secondary)',
                       color: isSelected ? bank.color : 'var(--text-secondary)',
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 4,
-                      transition: 'all 0.15s ease',
-                      boxShadow: isSelected ? `0 0 10px ${bank.color}44` : 'none',
+                      gap: 5,
                     }}
                   >
                     <span style={{ width: 6, height: 6, borderRadius: '50%', background: bank.color }} />
@@ -232,7 +246,7 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
 
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
             <div className="form-group">
-              <label className="form-label">Financial Institution</label>
+              <label className="form-label">Institution Name</label>
               <input value={institution} onChange={e => setInstitution(e.target.value)} placeholder="e.g. Axis Bank, HDFC, SBI" />
             </div>
             <div className="form-group">
@@ -241,17 +255,17 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0 20px 0' }}>
-            <input type="checkbox" id="nw" checked={includeNW} onChange={e => setIncludeNW(e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--neon-cyan)' }} />
-            <label htmlFor="nw" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-              Include balance in Aggregate Net Worth calculations
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 18px 0' }}>
+            <input type="checkbox" id="nw" checked={includeNW} onChange={e => setIncludeNW(e.target.checked)} style={{ width: 18, height: 18, minHeight: 18, accentColor: 'var(--accent-primary)' }} />
+            <label htmlFor="nw" style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+              Include balance in Aggregate Net Worth
             </label>
           </div>
 
           <div style={{ display: 'flex', gap: 10 }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose} style={{ flex: 1 }}>Cancel</button>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading} style={{ flex: 1 }}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={loading} style={{ flex: 2 }}>
-              {account ? 'Update Account' : 'Create Account'}
+              {loading ? 'Saving...' : account ? 'Update Account' : 'Create Account'}
             </button>
           </div>
         </form>
@@ -261,15 +275,16 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
 }
 
 export function AccountsPage() {
+  const navigate = useNavigate();
   const { accounts, journalEntries, transactions, salaryCycles, financialProfile, dailyUpiMeter, addAccount, deleteAccount, settings } = useData();
   const [showModal, setShowModal] = useState(false);
   const [showNightlyModal, setShowNightlyModal] = useState(false);
   const [editAccount, setEditAccount] = useState<Account | undefined>();
+  const [pendingArchiveAcc, setPendingArchiveAcc] = useState<Account | null>(null);
   const [copiedPlan, setCopiedPlan] = useState(false);
   const currency = settings?.currency || 'INR';
   const masked = settings?.mask_amounts || false;
 
-  // Configurable UPI Lite Settings (§8.6)
   const [upiLitePerTxn, setUpiLitePerTxn] = useState<number>(() => {
     try {
       const s = localStorage.getItem('wealthos_upi_lite_per_txn');
@@ -308,8 +323,9 @@ export function AccountsPage() {
     const journalSum = journalEntries
       .filter(je => je.account_id === acc.id && !deletedTxnIds.has(je.txn_id))
       .reduce((sum, je) => sum + je.amount_minor, 0);
-    return { ...acc, current_balance_minor: acc.opening_balance_minor + journalSum };
-  }), [accounts, journalEntries, deletedTxnIds]);
+    const txnCount = transactions.filter(t => !t.deleted_at && (t.account_id === acc.id || t.to_account_id === acc.id)).length;
+    return { ...acc, current_balance_minor: acc.opening_balance_minor + journalSum, txnCount };
+  }), [accounts, journalEntries, transactions, deletedTxnIds]);
 
   const totalAssets = useMemo(() => computedAccounts
     .filter(a => a.include_in_net_worth && (a.currency || currency) === currency && (a.current_balance_minor || 0) > 0)
@@ -330,13 +346,11 @@ export function AccountsPage() {
     return map;
   }, [computedAccounts]);
 
-  // Strategic Account Roles Finder (§8.6)
   const vaultAccount = computedAccounts.find(a => a.account_role === 'INCOME_VAULT') || computedAccounts.find(a => a.type === 'BANK');
   const dailyUpiAccount = computedAccounts.find(a => a.account_role === 'DAILY_UPI_SPEND') || computedAccounts.find(a => a.type === 'UPI_WALLET');
   const emergencyAccount = computedAccounts.find(a => a.account_role === 'EMERGENCY_RESERVE') || computedAccounts.find(a => a.type === 'SAVINGS');
   const wealthAccount = computedAccounts.find(a => a.account_role === 'WEALTH_PORTFOLIO') || computedAccounts.find(a => a.type === 'INVESTMENT');
 
-  // Payday Transfer Plan Calculations (§8.6, Videos 3, 4)
   const activeCycle = salaryCycles[0] || null;
   const cycleSalaryPaise = activeCycle?.salary_paise || (financialProfile?.expected_salary_min_paise || 3220000);
   const baselinePaise = activeCycle?.baseline_paise || (financialProfile?.fixed_baseline_paise || 1771000);
@@ -359,265 +373,174 @@ export function AccountsPage() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Page Header */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
-            Bank Accounts & Wallets
+          <h1 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.65rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
+            Accounts &amp; Wallets
           </h1>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-            Multi-account role segregation, vault isolation protocol & payday transfer plan (§8.6)
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+            Track bank balances, cards, investments, and strategic account roles
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setShowNightlyModal(true)}
-            style={{ borderColor: 'var(--neon-purple)', color: 'var(--neon-purple)' }}
-          >
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowNightlyModal(true)}>
             <Moon size={15} /> Nightly Check-in
           </button>
-          <button
-            className="btn btn-primary"
-            onClick={() => { setEditAccount(undefined); setShowModal(true); }}
-          >
-            <Plus size={16} /> Add Account
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => { setEditAccount(undefined); setShowModal(true); }}>
+            <Plus size={15} /> Add Account
           </button>
         </div>
       </div>
 
-      {/* Top 3D Spatial Stat Cards */}
+      {/* KPI Row */}
       <div className="bento-grid">
         <div className="col-span-4">
-          <Tilt3DCard>
-            <div className="cyber-card">
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-cyan)' }} />
-              <div className="stat-label">
-                <span>Total Net Worth</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-cyan-glow)', color: 'var(--neon-cyan)' }}>
-                  <Wallet size={18} />
-                </div>
+          <div className="fintech-card">
+            <div className="stat-label">
+              <span>Net Worth</span>
+              <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-primary-dim)', color: 'var(--accent-primary)' }}>
+                <Wallet size={16} />
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-cyan)' }}>
-                {formatMoney(netWorth, currency, masked)}
-              </div>
-              <div className="stat-trend neutral">Total balance minus loans & cards</div>
             </div>
-          </Tilt3DCard>
+            <div className="stat-value" style={{ color: 'var(--accent-primary)' }}>
+              {formatMoney(netWorth, currency, masked)}
+            </div>
+            <div className="stat-trend neutral">Assets minus liabilities</div>
+          </div>
         </div>
 
         <div className="col-span-4">
-          <Tilt3DCard>
-            <div className="cyber-card">
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-emerald)' }} />
-              <div className="stat-label">
-                <span>Total Money & Savings</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-emerald-glow)', color: 'var(--neon-emerald)' }}>
-                  <TrendingUp size={18} />
-                </div>
+          <div className="fintech-card">
+            <div className="stat-label">
+              <span>Total Assets</span>
+              <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-mint-dim)', color: 'var(--accent-mint)' }}>
+                <TrendingUp size={16} />
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-emerald)' }}>
-                {formatMoney(totalAssets, currency, masked)}
-              </div>
-              <div className="stat-trend positive">Bank accounts, cash, and investments</div>
             </div>
-          </Tilt3DCard>
+            <div className="stat-value" style={{ color: 'var(--accent-mint)' }}>
+              {formatMoney(totalAssets, currency, masked)}
+            </div>
+            <div className="stat-trend positive">Bank, cash, savings &amp; investments</div>
+          </div>
         </div>
 
         <div className="col-span-4">
-          <Tilt3DCard>
-            <div className="cyber-card">
-              <div className="cyber-card-glow" style={{ background: 'var(--neon-rose)' }} />
-              <div className="stat-label">
-                <span>Total Loans & Credit Cards</span>
-                <div className="cyber-icon-badge" style={{ background: 'var(--neon-rose-glow)', color: 'var(--neon-rose)' }}>
-                  <CreditCard size={18} />
-                </div>
+          <div className="fintech-card">
+            <div className="stat-label">
+              <span>Total Liabilities</span>
+              <div className="cyber-icon-badge" style={{ width: 32, height: 32, background: 'var(--accent-danger-dim)', color: 'var(--accent-danger)' }}>
+                <CreditCard size={16} />
               </div>
-              <div className="stat-value" style={{ color: 'var(--neon-rose)' }}>
-                {formatMoney(Math.abs(totalLiabilities), currency, masked)}
-              </div>
-              <div className="stat-trend negative">Pending loan amounts & card bills</div>
             </div>
-          </Tilt3DCard>
+            <div className="stat-value" style={{ color: 'var(--accent-danger)' }}>
+              {formatMoney(Math.abs(totalLiabilities), currency, masked)}
+            </div>
+            <div className="stat-trend negative">Credit card dues &amp; loans</div>
+          </div>
         </div>
       </div>
 
-      {/* PAYDAY TRANSFER PLAN & CONFIGURABLE UPI LITE (§8.6) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16 }}>
-        {/* Payday Transfer Plan Card */}
-        <div className="cyber-card" style={{ padding: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: '50%',
-                  background: 'rgba(245, 158, 11, 0.15)',
-                  color: 'var(--neon-amber)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Shield size={16} />
+      {/* Payday Transfer Plan + UPI Lite Settings */}
+      <div className="split-2-col">
+        <div className="fintech-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="cyber-icon-badge" style={{ width: 36, height: 36, background: 'var(--accent-orange-dim)', color: 'var(--accent-orange)' }}>
+                <Shield size={17} />
               </div>
               <div>
-                <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.05rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
-                  Payday Transfer Plan (§8.6)
+                <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.02rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                  Payday Transfer Plan
                 </h3>
-                <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
-                  First 48-hour routing from Salary Vault to daily & wealth buckets
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                  First 48-hour routing from Salary Vault
                 </div>
               </div>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs"
-              onClick={copyTransferSteps}
-              style={{ color: 'var(--neon-cyan)', border: '1px solid rgba(0, 240, 255, 0.25)' }}
-            >
+            <button type="button" className="btn btn-secondary btn-xs" onClick={copyTransferSteps}>
               {copiedPlan ? <CheckCircle2 size={12} /> : <Copy size={12} />}
-              {copiedPlan ? 'Copied Steps!' : 'Copy Plan'}
+              {copiedPlan ? 'Copied!' : 'Copy Plan'}
             </button>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {/* Source Vault */}
-            <div style={{ padding: '8px 12px', borderRadius: 'var(--radius-sm)', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem' }}>
-                <span style={{ fontWeight: 800, color: 'var(--neon-amber)' }}>SOURCE VAULT:</span>
-                <span style={{ color: '#f8fafc', fontWeight: 700 }}>{vaultAccount?.name || 'Salary Bank Account'}</span>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--accent-orange-dim)', border: '1px solid rgba(255, 184, 107, 0.35)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem' }}>
+                <span style={{ fontWeight: 700, color: 'var(--accent-orange)' }}>SOURCE VAULT:</span>
+                <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{vaultAccount?.name || 'Salary Bank Account'}</span>
               </div>
-              <span className="badge badge-amber">Do Not Link Daily UPI</span>
+              <span className="badge badge-amber">Keep Daily UPI Unlinked</span>
             </div>
 
-            {/* Transfer Steps */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
-              {/* Step 1: Emergency Reserve */}
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--glass-border)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--neon-emerald)', fontWeight: 700, textTransform: 'uppercase' }}>
-                  1. To Emergency Reserve
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+              {[
+                { step: '1. Emergency Reserve', amount: emergencyTransferPaise, target: emergencyAccount?.name || 'Liquid Savings', color: 'var(--accent-mint)' },
+                { step: '2. Wealth & SIPs', amount: wealthTransferPaise, target: wealthAccount?.name || 'Investment Account', color: 'var(--accent-primary)' },
+                { step: '3. Weekly UPI Reload', amount: weeklyUpiReloadPaise, target: dailyUpiAccount?.name || 'Daily UPI Wallet', color: 'var(--accent-blue)' },
+                { step: '4. Retain for Fixed Bills', amount: baselinePaise, target: 'Stays in Vault (Rent/EMI)', color: 'var(--text-secondary)' },
+              ].map(item => (
+                <div key={item.step} style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.72rem', color: item.color, fontWeight: 700, textTransform: 'uppercase' }}>{item.step}</div>
+                  <div className="tabular-nums" style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 2 }}>
+                    {formatMoney(item.amount, currency, masked)}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: 2 }}>{item.target}</div>
                 </div>
-                <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.05rem', fontWeight: 800, color: '#f8fafc', marginTop: 2 }}>
-                  {formatMoney(emergencyTransferPaise, currency, masked)}
-                </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-                  Target: {emergencyAccount?.name || 'Auto-sweep / Liquid Account'}
-                </div>
-              </div>
-
-              {/* Step 2: Freedom SIP */}
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--glass-border)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--neon-purple)', fontWeight: 700, textTransform: 'uppercase' }}>
-                  2. To Wealth / SIP
-                </div>
-                <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.05rem', fontWeight: 800, color: '#f8fafc', marginTop: 2 }}>
-                  {formatMoney(wealthTransferPaise, currency, masked)}
-                </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-                  Target: {wealthAccount?.name || 'Investment Account'}
-                </div>
-              </div>
-
-              {/* Step 3: Weekly UPI Lite */}
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--glass-border)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--neon-cyan)', fontWeight: 700, textTransform: 'uppercase' }}>
-                  3. Weekly UPI Lite Reload
-                </div>
-                <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.05rem', fontWeight: 800, color: '#f8fafc', marginTop: 2 }}>
-                  {formatMoney(weeklyUpiReloadPaise, currency, masked)}
-                </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-                  Target: {dailyUpiAccount?.name || 'Daily UPI Account'}
-                </div>
-              </div>
-
-              {/* Step 4: Retained in Vault */}
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--glass-border)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 700, textTransform: 'uppercase' }}>
-                  4. Retain in Vault (Bills)
-                </div>
-                <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.05rem', fontWeight: 800, color: '#f8fafc', marginTop: 2 }}>
-                  {formatMoney(baselinePaise, currency, masked)}
-                </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-                  Stays in Vault for Rent & EMI debits
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Configurable UPI Lite Settings Card (§8.6) */}
-        <div className="cyber-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <div className="fintech-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Zap size={18} style={{ color: 'var(--neon-cyan)' }} />
-                <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.05rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
-                  UPI Lite Settings
+                <div className="cyber-icon-badge" style={{ width: 34, height: 34, background: 'var(--accent-blue-dim)', color: 'var(--accent-blue)' }}>
+                  <Zap size={16} />
+                </div>
+                <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.02rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+                  UPI Lite Limits
                 </h3>
               </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setEditingUpiLite(!editingUpiLite)}
-                style={{ color: 'var(--neon-cyan)' }}
-              >
+              <button type="button" className="btn btn-ghost btn-xs" onClick={() => setEditingUpiLite(!editingUpiLite)}>
                 <Sliders size={12} /> {editingUpiLite ? 'Close' : 'Configure'}
               </button>
             </div>
 
-            <p style={{ fontSize: '0.76rem', color: 'var(--text-tertiary)', margin: '0 0 12px 0' }}>
-              RBI limits must be configurable settings, not constants (§8.6). UPI Lite prevents PIN exhaustion and isolates daily micro-spends.
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginBottom: 12 }}>
+              Configure personal pinless caps and wallet ceilings to isolate daily micro-spends.
             </p>
 
             {editingUpiLite ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <label className="form-label" style={{ fontSize: '0.74rem' }}>Per-Transaction Cap (₹)</label>
-                  <input
-                    type="number"
-                    value={upiLitePerTxn}
-                    onChange={e => setUpiLitePerTxn(Number(e.target.value))}
-                    style={{ fontSize: '0.8rem', padding: '6px 10px' }}
-                  />
+                  <input type="number" value={upiLitePerTxn} onChange={e => setUpiLitePerTxn(Number(e.target.value))} />
                 </div>
                 <div>
                   <label className="form-label" style={{ fontSize: '0.74rem' }}>Wallet Balance Cap (₹)</label>
-                  <input
-                    type="number"
-                    value={upiLiteBalanceCap}
-                    onChange={e => setUpiLiteBalanceCap(Number(e.target.value))}
-                    style={{ fontSize: '0.8rem', padding: '6px 10px' }}
-                  />
+                  <input type="number" value={upiLiteBalanceCap} onChange={e => setUpiLiteBalanceCap(Number(e.target.value))} />
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => handleSaveUpiLite(upiLitePerTxn, upiLiteBalanceCap)}
-                >
-                  Save UPI Lite Limits
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSaveUpiLite(upiLitePerTxn, upiLiteBalanceCap)}>
+                  Save Limits
                 </button>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: 'var(--radius-sm)' }}>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Per-Txn Pinless Cap</span>
-                  <span style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--neon-cyan)' }}>₹{upiLitePerTxn}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 12px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-sm)' }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Per-Txn Pinless Cap</span>
+                  <span className="tabular-nums" style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--accent-blue)' }}>₹{upiLitePerTxn}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: 'var(--radius-sm)' }}>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Max Balance Cap</span>
-                  <span style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--neon-cyan)' }}>₹{upiLiteBalanceCap}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 12px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-sm)' }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Max Balance Cap</span>
+                  <span className="tabular-nums" style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--accent-blue)' }}>₹{upiLiteBalanceCap}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: 'var(--radius-sm)' }}>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Suggested Weekly Reload</span>
-                  <span style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--neon-emerald)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 12px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-sm)' }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Suggested Weekly Reload</span>
+                  <span className="tabular-nums" style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--accent-mint)' }}>
                     {formatMoney(weeklyUpiReloadPaise, currency, masked)}
                   </span>
                 </div>
@@ -625,46 +548,32 @@ export function AccountsPage() {
             )}
           </div>
 
-          <div style={{ marginTop: 12, fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 4 }}>
-            <Info size={12} /> Reload weekly to enforce automatic impulse guardrails
+          <div style={{ marginTop: 12, fontSize: '0.72rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <Info size={12} /> Weekly reloads enforce natural impulse guardrails
           </div>
         </div>
       </div>
 
       {/* Account Groups */}
       {computedAccounts.length === 0 ? (
-        <div
-          className="cyber-card"
-          style={{
-            padding: '48px 24px',
-            textAlign: 'center',
-            background: 'rgba(255, 255, 255, 0.02)',
-            borderRadius: 'var(--radius-lg)',
-            border: '1px dashed var(--glass-border-bright)',
-          }}
-        >
-          <Building2 size={44} style={{ color: 'var(--neon-cyan)', marginBottom: 16, opacity: 0.8 }} />
-          <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.35rem', fontWeight: 800, color: '#fff', marginBottom: 8 }}>
+        <div className="fintech-card" style={{ padding: '48px 24px', textAlign: 'center', borderStyle: 'dashed' }}>
+          <Building2 size={40} style={{ color: 'var(--accent-primary)', marginBottom: 14, opacity: 0.85 }} />
+          <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 8 }}>
             No Accounts Added Yet
           </h2>
-          <p style={{ color: 'var(--text-tertiary)', fontSize: '0.88rem', maxWidth: 480, margin: '0 auto 24px auto', lineHeight: 1.6 }}>
-            Add your bank account, credit card, or cash wallet to start tracking your money.
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', maxWidth: 460, margin: '0 auto 20px auto', lineHeight: 1.55 }}>
+            Add your bank accounts, cards, UPI wallets, or investments to track balances accurately.
           </p>
 
-          <button
-            className="btn btn-primary btn-lg"
-            onClick={() => { setEditAccount(undefined); setShowModal(true); }}
-            style={{ marginBottom: 28 }}
-          >
-            <Plus size={18} /> Add Your First Account
+          <button type="button" className="btn btn-primary btn-md" onClick={() => { setEditAccount(undefined); setShowModal(true); }} style={{ marginBottom: 24 }}>
+            <Plus size={16} /> Add First Account
           </button>
 
-          {/* Quick-add popular Indian banks */}
-          <div style={{ maxWidth: 640, margin: '0 auto', textAlign: 'left' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12, textAlign: 'center' }}>
-              Or quick-add with 1 click:
+          <div style={{ maxWidth: 640, margin: '0 auto' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
+              Or Quick-Add Common Account Template
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
               {POPULAR_BANKS.map(bank => (
                 <button
                   key={bank.id}
@@ -677,7 +586,7 @@ export function AccountsPage() {
                       type: bank.defaultType,
                       account_role: bank.id === 'axis' ? 'INCOME_VAULT' : 'DAILY_UPI_SPEND',
                       institution: bank.name,
-                      last_four: '0000',
+                      last_four: null,
                       opening_balance_minor: 0,
                       currency,
                       include_in_net_worth: true,
@@ -688,23 +597,20 @@ export function AccountsPage() {
                     });
                   }}
                   style={{
-                    padding: '8px 14px',
+                    padding: '7px 12px',
                     borderRadius: 'var(--radius-pill)',
-                    fontSize: '0.82rem',
+                    fontSize: '0.8rem',
                     fontWeight: 600,
                     border: `1px solid ${bank.color}55`,
                     background: bank.badgeBg,
                     color: bank.color,
                     cursor: 'pointer',
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 6,
-                    transition: 'all 0.2s ease',
+                    gap: 5,
                   }}
-                  onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                  onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; }}
                 >
-                  <Plus size={14} /> {bank.name}
+                  <Plus size={13} /> {bank.name}
                 </button>
               ))}
             </div>
@@ -712,144 +618,164 @@ export function AccountsPage() {
         </div>
       ) : (
         Object.entries(groupedByType).map(([type, accs]) => (
-        <div key={type}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-            <span style={{ fontFamily: 'var(--font-outfit)', fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              {ACCOUNT_TYPE_LABELS[type as AccountType]}
-            </span>
-            <span className="badge badge-cyan">{accs.length}</span>
-          </div>
+          <div key={type}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <span style={{ fontFamily: 'var(--font-outfit)', fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                {ACCOUNT_TYPE_LABELS[type as AccountType]}
+              </span>
+              <span className="badge badge-purple">{accs.length}</span>
+            </div>
 
-          <div className="responsive-grid-cards">
-            {accs.map(acc => {
-              const balanceMinor = acc.current_balance_minor || 0;
-              const isPositive = balanceMinor >= 0;
-              const accentColor = getBankColor(acc.institution, acc.type);
-              const isVault = acc.account_role === 'INCOME_VAULT';
-              const roleMeta = ACCOUNT_ROLES.find(r => r.id === acc.account_role);
+            <div className="responsive-grid-cards">
+              {accs.map(acc => {
+                const balanceMinor = acc.current_balance_minor || 0;
+                const isPositive = balanceMinor >= 0;
+                const accentColor = getBankColor(acc.institution, acc.type);
+                const isVault = acc.account_role === 'INCOME_VAULT';
+                const roleMeta = ACCOUNT_ROLES.find(r => r.id === acc.account_role);
 
-              return (
-                <Tilt3DCard key={acc.id}>
+                return (
                   <div
-                    className="cyber-card"
+                    key={acc.id}
+                    className="fintech-card"
                     style={{
-                      height: '100%',
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'space-between',
-                      borderLeft: `4px solid ${isVault ? 'var(--neon-amber)' : accentColor}`,
-                      boxShadow: isVault
-                        ? '0 10px 30px -10px rgba(245, 158, 11, 0.3)'
-                        : `0 10px 30px -10px ${accentColor}25`,
+                      borderLeft: `4px solid ${isVault ? 'var(--accent-orange)' : accentColor}`,
                     }}
                   >
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span className="badge" style={{ background: `${accentColor}18`, color: accentColor, border: `1px solid ${accentColor}33` }}>
-                            {ACCOUNT_TYPE_LABELS[acc.type]}
-                          </span>
-
-                          {/* Role Badge (§8.6) */}
                           {roleMeta && (
-                            <span
-                              className="badge"
-                              style={{
-                                background: `${roleMeta.color}22`,
-                                color: roleMeta.color,
-                                border: `1px solid ${roleMeta.color}55`,
-                                fontWeight: 800,
-                              }}
-                            >
+                            <span className="badge badge-purple" style={{ fontWeight: 700 }}>
                               {roleMeta.badge}
                             </span>
                           )}
-
                           {acc.institution && (
-                            <span className="badge" style={{ background: `${accentColor}22`, color: accentColor, border: `1px solid ${accentColor}44`, fontSize: '0.7rem', fontWeight: 700 }}>
-                              {acc.institution}
-                            </span>
+                            <span className="badge badge-secondary">{acc.institution}</span>
                           )}
                         </div>
+
                         <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                           <button
                             type="button"
-                            className="btn-ghost btn-sm"
-                            style={{ padding: 6, borderRadius: 'var(--radius-sm)', color: 'var(--neon-cyan)' }}
+                            className="icon-pill-btn"
+                            aria-label={`Edit ${acc.name}`}
+                            style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}
                             onClick={() => { setEditAccount(acc); setShowModal(true); }}
                           >
                             <Edit2 size={13} />
                           </button>
                           <button
                             type="button"
-                            className="btn-ghost btn-sm"
-                            style={{ padding: 6, borderRadius: 'var(--radius-sm)', color: 'var(--neon-rose)' }}
-                            onClick={() => { if (confirm(`Archive ${acc.name}?`)) deleteAccount(acc.id); }}
+                            className="icon-pill-btn"
+                            aria-label={`Archive ${acc.name}`}
+                            style={{ width: 32, height: 32, minWidth: 32, padding: 0, color: 'var(--accent-danger)' }}
+                            onClick={() => setPendingArchiveAcc(acc)}
                           >
                             <Archive size={13} />
                           </button>
                         </div>
                       </div>
 
-                      <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.15rem', fontWeight: 800, marginTop: 12, color: 'var(--text-primary)' }}>
+                      <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.12rem', fontWeight: 800, marginTop: 12, color: 'var(--text-primary)' }}>
                         {acc.name}
                       </div>
 
-                      {acc.institution && (
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>{acc.institution}</span>
-                          {acc.last_four && <span>•••• {acc.last_four}</span>}
-                        </div>
-                      )}
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>{acc.institution || ACCOUNT_TYPE_LABELS[acc.type]}</span>
+                        {acc.last_four && <span style={{ fontFamily: 'var(--font-mono)' }}>•••• {acc.last_four}</span>}
+                      </div>
 
-                      {/* Vault Isolation Warning Banner (§8.6) */}
                       {isVault && (
                         <div
                           style={{
                             marginTop: 10,
-                            padding: '6px 10px',
-                            background: 'rgba(245, 158, 11, 0.12)',
-                            border: '1px solid rgba(245, 158, 11, 0.3)',
+                            padding: '7px 10px',
+                            background: 'var(--accent-orange-dim)',
+                            border: '1px solid rgba(255, 184, 107, 0.35)',
                             borderRadius: 'var(--radius-sm)',
-                            fontSize: '0.7rem',
-                            color: '#fef3c7',
+                            fontSize: '0.72rem',
+                            color: 'var(--text-primary)',
                             lineHeight: 1.35,
                           }}
                         >
-                          ⚠️ <strong>Vault Protected:</strong> Do not link daily UPI apps here (GPay, PhonePe).
+                          ⚠️ <strong>Vault Protected:</strong> Keep daily UPI apps unlinked.
                         </div>
                       )}
                     </div>
 
-                    <div style={{ marginTop: 20 }}>
-                      <div
-                        style={{
-                          fontFamily: 'var(--font-outfit)',
-                          fontSize: '1.6rem',
-                          fontWeight: 900,
-                          letterSpacing: '-0.02em',
-                          color: isPositive ? 'var(--text-primary)' : 'var(--neon-rose)',
-                        }}
-                      >
-                        {formatMoney(balanceMinor, acc.currency, masked)}
-                      </div>
-                      {!acc.include_in_net_worth && (
-                        <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', marginTop: 4 }}>
-                          Excluded from net worth
+                    <div style={{ marginTop: 18, paddingTop: 12, borderTop: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
+                      <div>
+                        <div
+                          className="tabular-nums"
+                          style={{
+                            fontFamily: 'var(--font-outfit)',
+                            fontSize: '1.45rem',
+                            fontWeight: 800,
+                            letterSpacing: '-0.02em',
+                            color: isPositive ? 'var(--text-primary)' : 'var(--accent-danger)',
+                          }}
+                        >
+                          {formatMoney(balanceMinor, acc.currency, masked)}
                         </div>
-                      )}
+                        {!acc.include_in_net_worth && (
+                          <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
+                            Excluded from net worth
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => navigate(`/ledger?account=${acc.id}`)}
+                      >
+                        {acc.txnCount} txns <ArrowUpRight size={12} />
+                      </button>
                     </div>
                   </div>
-                </Tilt3DCard>
-              );
-            })}
+                );
+              })}
+            </div>
+          </div>
+        ))
+      )}
+
+      {/* Archive Confirmation Modal */}
+      {pendingArchiveAcc && (
+        <div className="modal-overlay" onClick={() => setPendingArchiveAcc(null)}>
+          <div className="modal-content" role="dialog" aria-modal="true" aria-label="Archive account confirmation" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.15rem', fontWeight: 800, marginBottom: 8 }}>
+              Archive {pendingArchiveAcc.name}?
+            </h3>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: 18 }}>
+              Archiving hides this account from active lists while preserving historical transaction integrity.
+            </p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setPendingArchiveAcc(null)} style={{ flex: 1 }}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                style={{ flex: 1 }}
+                onClick={async () => {
+                  await deleteAccount(pendingArchiveAcc.id);
+                  setPendingArchiveAcc(null);
+                }}
+              >
+                <Archive size={15} /> Archive
+              </button>
+            </div>
           </div>
         </div>
-      )))}
+      )}
 
       {showModal && <AccountModal account={editAccount} onClose={() => setShowModal(false)} />}
       {showNightlyModal && <NightlyCheckInModal onClose={() => setShowNightlyModal(false)} />}
     </div>
   );
 }
-

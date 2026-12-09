@@ -291,7 +291,7 @@ fun AddTransactionScreen(
                 ),
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
-                color = if (state.type == TransactionType.EXPENSE) Color.White else Color.Black,
+                color = Color.White,
             )
         }
     }
@@ -340,7 +340,7 @@ private fun TypeSwitcherPill(selected: TransactionType, onSelect: (TransactionTy
                     style = TextStyle(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (active) (if (type == TransactionType.EXPENSE) Color.White else Color.Black) else finance.muted,
+                        color = if (active) Color.White else finance.muted,
                     ),
                 )
             }

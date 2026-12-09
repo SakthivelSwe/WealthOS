@@ -425,8 +425,8 @@ private fun AddAccountScreen(
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = preset.color.copy(alpha = 0.25f),
-                            selectedLabelColor = Color.White,
+                            selectedContainerColor = preset.color.copy(alpha = 0.22f),
+                            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
                         ),
                     )
                 }

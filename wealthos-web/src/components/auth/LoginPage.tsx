@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   UserPlus,
   Server,
+  ShieldCheck,
 } from 'lucide-react';
 
 export function LoginPage() {
@@ -120,7 +121,7 @@ export function LoginPage() {
     setInfoMsg('');
     const cleanEmail = email.trim();
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setError('Enter your email address above first, then click "Forgot / Reset Password?".');
+      setError('Enter your email address above first, then click "Forgot Password?".');
       return;
     }
     setLoading(true);
@@ -167,55 +168,40 @@ export function LoginPage() {
         zIndex: 10,
       }}
     >
-      {/* 3D Glass Portal Card */}
       <div
         className="animate-pop"
         style={{
           width: '100%',
           maxWidth: 460,
-          background: 'var(--bg-secondary, #131922)',
-          backdropFilter: 'blur(36px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(36px) saturate(180%)',
-          border: '1px solid var(--border-default, rgba(255, 255, 255, 0.12))',
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border-color)',
           borderRadius: 'var(--radius-xl)',
-          padding: '40px 32px',
-          boxShadow: '0 24px 48px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--border-subtle)',
+          padding: '36px 32px',
+          boxShadow: 'var(--shadow-lg)',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        {/* Ambient Top Light Beam */}
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: '20%',
-            right: '20%',
-            height: 2,
-            background: 'linear-gradient(90deg, transparent, var(--accent-forest, #10b981), transparent)',
-            boxShadow: '0 0 8px rgba(16, 185, 129, 0.3)',
-          }}
-        />
-
-        {/* Brand Orb & Heading */}
+        {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <div
             style={{
-              width: 58,
-              height: 58,
-              borderRadius: 18,
-              background: 'linear-gradient(135deg, var(--accent-forest, #10b981) 0%, #059669 100%)',
-              margin: '0 auto 16px auto',
+              width: 56,
+              height: 56,
+              borderRadius: 16,
+              background: 'linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%)',
+              margin: '0 auto 14px auto',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 4px 16px rgba(16, 185, 129, 0.25)',
-              position: 'relative',
+              boxShadow: '0 8px 22px var(--accent-primary-dim)',
+              color: '#FFFFFF',
+              fontFamily: 'var(--font-outfit)',
+              fontSize: '1.75rem',
+              fontWeight: 800,
             }}
           >
-            <span style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.8rem', fontWeight: 900, color: 'white' }}>
-              W
-            </span>
+            W
           </div>
 
           <h1
@@ -223,16 +209,14 @@ export function LoginPage() {
               fontFamily: 'var(--font-outfit)',
               fontSize: '1.75rem',
               fontWeight: 800,
-              letterSpacing: '-0.02em',
-              background: 'linear-gradient(135deg, #ffffff 40%, #e2e8f0 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
+              letterSpacing: '-0.025em',
+              color: 'var(--text-primary)',
             }}
           >
             WealthOS
           </h1>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)', marginTop: 4 }}>
-            Private Money Manager • Cloud Ledger & Android Sync
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+            Private Personal Finance &amp; Encrypted Vault
           </p>
         </div>
 
@@ -241,7 +225,7 @@ export function LoginPage() {
             <div style={{ marginBottom: 16, textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               Set a new password for your WealthOS cloud account
             </div>
-            <div className="form-group" style={{ marginBottom: 14 }}>
+            <div className="form-group">
               <label className="form-label">New Password</label>
               <input
                 type={showPassword ? 'text' : 'password'}
@@ -249,25 +233,25 @@ export function LoginPage() {
                 value={newPassword}
                 onChange={e => setNewPassword(e.target.value)}
                 autoFocus
-                style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.95rem' }}
+                style={{ fontFamily: 'var(--font-mono)' }}
               />
             </div>
-            <div className="form-group" style={{ marginBottom: 18 }}>
+            <div className="form-group">
               <label className="form-label">Confirm Password</label>
               <input
                 type={showPassword ? 'text' : 'password'}
                 placeholder="Re-enter password"
                 value={confirmPassword}
                 onChange={e => setConfirmPassword(e.target.value)}
-                style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.95rem' }}
+                style={{ fontFamily: 'var(--font-mono)' }}
               />
             </div>
             {error && (
-              <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(244, 63, 94, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(244, 63, 94, 0.3)' }}>
+              <div style={{ color: 'var(--accent-danger)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'var(--accent-danger-dim)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>
                 {error}
               </div>
             )}
-            <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginBottom: 12 }}>
+            <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%' }}>
               {loading ? <Loader2 size={18} className="spinner" /> : <><KeyRound size={16} /> Save Password &amp; Sign In</>}
             </button>
           </form>
@@ -280,9 +264,9 @@ export function LoginPage() {
                 gridTemplateColumns: '1fr 1fr',
                 gap: 6,
                 padding: 4,
-                background: 'rgba(255,255,255,0.04)',
-                borderRadius: 10,
-                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-secondary)',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-color)',
                 marginBottom: 18,
               }}
             >
@@ -291,17 +275,18 @@ export function LoginPage() {
                 onClick={() => switchMode(false)}
                 style={{
                   padding: '8px 10px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   cursor: 'pointer',
-                  fontSize: '0.82rem',
+                  fontSize: '0.84rem',
                   fontWeight: 700,
-                  background: !isSignUp ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                  color: !isSignUp ? '#fff' : 'var(--text-tertiary)',
+                  background: !isSignUp ? 'var(--accent-primary)' : 'transparent',
+                  color: !isSignUp ? '#FFFFFF' : 'var(--text-secondary)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 6,
+                  transition: 'all 0.15s ease',
                 }}
               >
                 <KeyRound size={14} /> Sign In
@@ -311,45 +296,41 @@ export function LoginPage() {
                 onClick={() => switchMode(true)}
                 style={{
                   padding: '8px 10px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   cursor: 'pointer',
-                  fontSize: '0.82rem',
+                  fontSize: '0.84rem',
                   fontWeight: 700,
-                  background: isSignUp ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                  color: isSignUp ? '#fff' : 'var(--text-tertiary)',
+                  background: isSignUp ? 'var(--accent-primary)' : 'transparent',
+                  color: isSignUp ? '#FFFFFF' : 'var(--text-secondary)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 6,
+                  transition: 'all 0.15s ease',
                 }}
               >
                 <UserPlus size={14} /> Sign Up
               </button>
             </div>
 
-            <div className="form-group" style={{ marginBottom: 16 }}>
+            <div className="form-group">
               <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Mail size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Email Address
+                <Mail size={14} style={{ color: 'var(--accent-primary)' }} /> Email Address
               </label>
               <input
                 type="email"
-                placeholder="your.email@example.com"
+                placeholder="you@example.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 autoFocus
-                style={{
-                  width: '100%',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '0.95rem',
-                }}
               />
             </div>
 
-            <div className="form-group" style={{ marginBottom: isSignUp ? 14 : 20 }}>
+            <div className="form-group">
               <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Lock size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Password
+                  <Lock size={14} style={{ color: 'var(--accent-primary)' }} /> Password
                 </span>
                 <button
                   type="button"
@@ -359,7 +340,7 @@ export function LoginPage() {
                     border: 'none',
                     color: 'var(--text-tertiary)',
                     cursor: 'pointer',
-                    fontSize: '0.75rem',
+                    fontSize: '0.76rem',
                     display: 'flex',
                     alignItems: 'center',
                     gap: 4,
@@ -373,41 +354,31 @@ export function LoginPage() {
                 placeholder={isSignUp ? 'Create password (min 6 chars)' : 'Enter your password'}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                style={{
-                  width: '100%',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '0.95rem',
-                }}
               />
             </div>
 
             {isSignUp && (
-              <div className="form-group" style={{ marginBottom: 20 }}>
+              <div className="form-group">
                 <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Lock size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Confirm Password
+                  <Lock size={14} style={{ color: 'var(--accent-primary)' }} /> Confirm Password
                 </label>
                 <input
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Re-enter password"
                   value={confirmSignUpPassword}
                   onChange={e => setConfirmSignUpPassword(e.target.value)}
-                  style={{
-                    width: '100%',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.95rem',
-                  }}
                 />
               </div>
             )}
 
             {error && (
-              <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(244, 63, 94, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(244, 63, 94, 0.3)' }}>
+              <div style={{ color: 'var(--accent-danger)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'var(--accent-danger-dim)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>
                 {error}
               </div>
             )}
 
             {infoMsg && (
-              <div style={{ color: 'var(--semantic-income, #10b981)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(16, 185, 129, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+              <div style={{ color: 'var(--accent-mint)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'var(--accent-mint-dim)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>
                 {infoMsg}
               </div>
             )}
@@ -427,18 +398,11 @@ export function LoginPage() {
               )}
             </button>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => switchMode(!isSignUp)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--accent-forest, #10b981)',
-                  fontSize: '0.78rem',
-                  cursor: 'pointer',
-                  padding: 0,
-                }}
+                style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
               >
                 {isSignUp ? 'Already have an account? Sign In' : 'Need an account? Sign Up'}
               </button>
@@ -447,42 +411,33 @@ export function LoginPage() {
                   type="button"
                   onClick={handleForgotPassword}
                   disabled={loading}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-secondary)',
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', cursor: 'pointer', padding: 0 }}
                 >
-                  Forgot / Reset Password?
+                  Forgot Password?
                 </button>
               )}
             </div>
 
-            {/* Seamless Cloud & Android Hint */}
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
                 padding: '10px 12px',
-                background: 'rgba(16, 185, 129, 0.06)',
+                background: 'var(--accent-mint-dim)',
                 borderRadius: 'var(--radius-md)',
-                border: '1px solid rgba(16, 185, 129, 0.2)',
-                marginBottom: 20,
+                marginBottom: 18,
               }}
             >
-              <CheckCircle2 size={16} style={{ color: 'var(--accent-forest, #10b981)', flexShrink: 0 }} />
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                <strong>Cloud Ledger Sync</strong>: Your accounts, transactions, plans, and budgets sync automatically across sessions.
+              <ShieldCheck size={16} style={{ color: 'var(--accent-mint)', flexShrink: 0 }} />
+              <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                <strong style={{ color: 'var(--text-primary)' }}>Private by Design</strong>: Row-level isolation in cloud and AES-GCM encrypted portable backups.
               </span>
             </div>
 
-            <div style={{ position: 'relative', margin: '16px 0', textAlign: 'center' }}>
-              <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'var(--border-subtle)' }} />
-              <span style={{ position: 'relative', background: 'var(--bg-secondary, #131922)', padding: '0 12px', fontSize: '0.72rem', color: 'var(--text-tertiary)', letterSpacing: '0.08em' }}>
+            <div style={{ position: 'relative', margin: '14px 0', textAlign: 'center' }}>
+              <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'var(--border-color)' }} />
+              <span style={{ position: 'relative', background: 'var(--bg-card)', padding: '0 12px', fontSize: '0.72rem', color: 'var(--text-tertiary)', letterSpacing: '0.06em', fontWeight: 600 }}>
                 OR EXPLORE INSTANTLY
               </span>
             </div>
@@ -491,14 +446,14 @@ export function LoginPage() {
               type="button"
               className="btn btn-secondary btn-lg"
               onClick={loginAsDemo}
-              style={{ width: '100%', marginBottom: 16, borderColor: 'var(--border-default)', color: '#f1f5f9' }}
+              style={{ width: '100%', marginBottom: 14 }}
             >
-              <Sparkles size={16} style={{ color: 'var(--accent-forest, #10b981)' }} /> Launch Instant Demo Mode
+              <Sparkles size={16} style={{ color: 'var(--accent-primary)' }} /> Launch Instant Demo Mode
             </button>
           </form>
         )}
 
-        {/* Cloud Server Endpoint Diagnostics & Optional Override */}
+        {/* Cloud Server Endpoint Override */}
         <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, marginTop: 4 }}>
           <button
             type="button"
@@ -524,7 +479,7 @@ export function LoginPage() {
           </button>
 
           {showServerConfig && (
-            <div style={{ marginTop: 12, padding: 12, background: 'rgba(255,255,255,0.03)', borderRadius: 10, border: '1px solid var(--border-subtle)' }}>
+            <div style={{ marginTop: 12, padding: 12, background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
               <div className="form-group" style={{ marginBottom: 10 }}>
                 <label className="form-label" style={{ fontSize: '0.72rem' }}>Supabase Project URL</label>
                 <input
@@ -532,7 +487,7 @@ export function LoginPage() {
                   placeholder="https://your-project.supabase.co"
                   value={customUrl}
                   onChange={e => setCustomUrl(e.target.value)}
-                  style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
+                  style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
                 />
               </div>
               <div className="form-group" style={{ marginBottom: 10 }}>
@@ -542,29 +497,20 @@ export function LoginPage() {
                   placeholder="eyJhbGciOi..."
                   value={customAnonKey}
                   onChange={e => setCustomAnonKey(e.target.value)}
-                  style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
+                  style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}
                 />
               </div>
               {serverConfigError && (
-                <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.75rem', marginBottom: 8 }}>
+                <div style={{ color: 'var(--accent-danger)', fontSize: '0.75rem', marginBottom: 8 }}>
                   {serverConfigError}
                 </div>
               )}
               <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={handleSaveServerConfig}
-                  style={{ flex: 1 }}
-                >
+                <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveServerConfig} style={{ flex: 1 }}>
                   Save &amp; Reconnect
                 </button>
                 {hasCustomSupabaseConfig && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleResetServerConfig}
-                  >
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={handleResetServerConfig}>
                     Reset Default
                   </button>
                 )}

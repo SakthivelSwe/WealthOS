@@ -133,7 +133,7 @@ fun SupabaseLoginSheet(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "Supabase real-time cloud synchronizer",
+                            text = "Supabase cloud sync & auth",
                             style = MaterialTheme.typography.bodySmall,
                             color = finance.muted,
                         )

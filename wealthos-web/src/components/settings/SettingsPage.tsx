@@ -402,9 +402,9 @@ export function SettingsPage() {
                     gap: 10,
                     padding: '10px 14px',
                     borderRadius: 'var(--radius-md)',
-                    background: isActive ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
-                    border: isActive ? '1px solid var(--neon-cyan)' : '1px solid transparent',
-                    color: isActive ? '#fff' : 'var(--text-secondary)',
+                    background: isActive ? 'var(--accent-primary-dim)' : 'transparent',
+                    border: isActive ? '1px solid var(--accent-primary)' : '1px solid transparent',
+                    color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                     fontWeight: 700,
                     fontSize: '0.85rem',
                     cursor: 'pointer',
@@ -412,7 +412,7 @@ export function SettingsPage() {
                     marginBottom: 4,
                   }}
                 >
-                  <Icon size={16} style={{ color: isActive ? 'var(--neon-cyan)' : 'inherit' }} />
+                  <Icon size={16} style={{ color: isActive ? 'var(--accent-primary)' : 'inherit' }} />
                   <span>{s.label}</span>
                 </button>
               );
@@ -438,8 +438,8 @@ export function SettingsPage() {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 18, background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--glass-border)' }}>
-                  <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'linear-gradient(135deg, var(--neon-cyan), var(--neon-indigo))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', fontWeight: 900, color: '#fff', boxShadow: '0 0 16px var(--neon-cyan-glow)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 18, background: 'var(--bg-secondary)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'linear-gradient(135deg, var(--accent-primary), var(--accent-blue))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', fontWeight: 900, color: '#fff', boxShadow: '0 4px 14px var(--accent-primary-dim)' }}>
                     {userName.charAt(0).toUpperCase()}
                   </div>
                   <div>
@@ -556,7 +556,7 @@ export function SettingsPage() {
 
                 <div>
                   <label className="form-label">Theme Environment</label>
-                  <div style={{ display: 'flex', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     {(['DARK', 'MIDNIGHT', 'LIGHT'] as ThemeMode[]).map(t => (
                       <button
                         key={t}
@@ -564,11 +564,12 @@ export function SettingsPage() {
                         className={`btn btn-sm ${themeMode === t ? 'btn-primary' : 'btn-secondary'}`}
                         onClick={() => {
                           setThemeMode(t);
+                          localStorage.setItem('wealthos_theme', t.toLowerCase());
                           document.documentElement.setAttribute('data-theme', t.toLowerCase());
                         }}
-                        style={{ flex: 1 }}
+                        style={{ flex: '1 1 130px' }}
                       >
-                        {t === 'DARK' ? '🌑 Dark Obsidian' : t === 'MIDNIGHT' ? '🌚 Midnight OLED' : '☀️ Lunar Light'}
+                        {t === 'DARK' ? '🌑 Dark FinTech' : t === 'MIDNIGHT' ? '🌚 Midnight OLED' : '☀️ Clean Light'}
                       </button>
                     ))}
                   </div>
@@ -587,7 +588,7 @@ export function SettingsPage() {
                   </div>
                   <div>
                     <div className="cyber-title">Cloud Mirror & Cryptographic Backups</div>
-                    <div className="cyber-subtitle">Instant WebSocket sync with mobile app and portable JSON archives</div>
+                    <div className="cyber-subtitle">Cloud ledger sync and portable encrypted JSON/WOSENC archives</div>
                   </div>
                 </div>
               </div>
@@ -599,7 +600,7 @@ export function SettingsPage() {
                   </div>
                 )}
 
-                <div style={{ padding: 16, background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--radius-md)', border: '1px solid var(--glass-border)' }}>
+                <div style={{ padding: 16, background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--glass-border)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Supabase Cloud Connection</div>
@@ -653,7 +654,7 @@ export function SettingsPage() {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{ padding: 16, background: 'rgba(255,255,255,0.03)', borderRadius: 'var(--radius-md)', border: '1px solid var(--glass-border)' }}>
+                <div style={{ padding: 16, background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--glass-border)' }}>
                   <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>Active Account Email</div>
                   <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.95rem', color: 'var(--accent-forest)', marginTop: 4 }}>
                     {user?.email || user?.phone || 'Guest / Demo Active'}
@@ -692,7 +693,7 @@ export function SettingsPage() {
                   <div>
                     <div style={{ fontWeight: 700, color: 'var(--neon-rose)', marginBottom: 4 }}>This will permanently delete your account</div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                      All your transactions, accounts, goals, debts, chit funds, settings, and profile data will be erased from Supabase cloud storage and all local caches. <strong style={{ color: '#fff' }}>This cannot be undone.</strong>
+                      All your transactions, accounts, goals, debts, chit funds, settings, and profile data will be erased from Supabase cloud storage and all local caches. <strong style={{ color: 'var(--text-primary)' }}>This cannot be undone.</strong>
                     </div>
                   </div>
                 </div>
@@ -729,7 +730,7 @@ export function SettingsPage() {
                       <AlertTriangle size={16} /> Final Confirmation Required
                     </div>
                     <p style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
-                      Type <strong style={{ color: '#fff', fontFamily: 'var(--font-mono)' }}>DELETE</strong> below to confirm permanent deletion of your WealthOS account and all associated data.
+                      Type <strong style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>DELETE</strong> below to confirm permanent deletion of your WealthOS account and all associated data.
                     </p>
                     <div className="form-group" style={{ marginBottom: 0 }}>
                       <input

@@ -430,8 +430,8 @@ private fun ModernFloatingNav(selected: Tab, onSelect: (Tab) -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
-        color = MaterialTheme.colorScheme.surface,
+            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         border = androidx.compose.foundation.BorderStroke(1.dp, finance.glassBorder),
     ) {
         Row(
@@ -584,7 +584,7 @@ private fun MoreHubScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = if (isCloudLoggedIn) "Bi-directional real-time sync active" else "Log in with Web email to sync data",
+                                text = if (isCloudLoggedIn) "Cloud account connected (manual sync & backup)" else "Sign in with Web email for sync & backup",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = finance.muted,
                             )
@@ -625,9 +625,9 @@ private fun MoreHubScreen(
                     Text("Theme Appearance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            ThemeMode.DARK to "Dark Obsidian",
+                            ThemeMode.DARK to "Dark FinTech",
                             ThemeMode.MIDNIGHT to "Midnight OLED",
-                            ThemeMode.LIGHT to "Light Apple",
+                            ThemeMode.LIGHT to "Clean Light",
                             ThemeMode.SYSTEM to "System Default",
                         ).forEach { (mode, title) ->
                             FilterChip(

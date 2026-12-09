@@ -23,103 +23,129 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
   const [description, setDescription] = useState('');
   const [needWant, setNeedWant] = useState<NeedWant | null>('NEED');
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-
-  const categoriesForType = useMemo(() => {
-    const list = categories.filter(c => c.kind === type && !c.archived);
-    const seen = new Set<string>();
-    return list.filter(c => {
-      if (c.id === 'cat_salary' && list.some(o => o.id === 'cat_income_0')) return false;
-      const label = getCategoryDisplayName(c.id, categories).trim();
-      if (seen.has(label)) return false;
-      seen.add(label);
-      return true;
-    });
-  }, [categories, type]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amountStr || parseFloat(amountStr) <= 0) {
-      setError('Please enter a valid amount');
+    if (submitting) return;
+    setError('');
+
+    const parsedNum = parseFloat(amountStr);
+    if (!amountStr || Number.isNaN(parsedNum) || parsedNum <= 0) {
+      setError('Please enter a valid positive amount.');
       return;
     }
     if (!accountId) {
-      setError('Please select an account');
+      setError('Please select an account (or quick-add one above).');
       return;
     }
 
-    // F-04 fix: Transfer requires a valid, distinct destination account.
-    // Without this, a transfer with no destination creates a one-legged journal entry
-    // (money leaves source, arrives nowhere), corrupting account balances.
+    // F-04 invariant: Transfer requires valid, distinct source and destination accounts
     if (type === 'TRANSFER') {
       if (!toAccountId) {
-        setError('Please select a destination account for the transfer');
+        setError('Please select a destination account for the transfer.');
         return;
       }
       if (accountId === toAccountId) {
-        setError('Source and destination accounts must be different');
+        setError('Source and destination accounts must be different.');
         return;
       }
     }
 
-    const amountMinor = parseMoney(amountStr, currency);
-    const txnId = 'txn_' + Date.now();
+    setSubmitting(true);
+    try {
+      const amountMinor = parseMoney(amountStr, currency);
+      if (amountMinor <= 0) {
+        setError('Amount must be greater than zero.');
+        setSubmitting(false);
+        return;
+      }
+      const txnId = 'txn_' + Date.now();
 
-    const journalEntries = [];
-    if (type === 'EXPENSE') {
-      journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: -amountMinor });
-      journalEntries.push({ txn_id: txnId, account_id: null, category_id: categoryId || null, amount_minor: amountMinor });
-    } else if (type === 'INCOME') {
-      journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: amountMinor });
-      journalEntries.push({ txn_id: txnId, account_id: null, category_id: categoryId || null, amount_minor: -amountMinor });
-    } else if (type === 'TRANSFER') {
-      // Both legs are required and guaranteed by validation above.
-      journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: -amountMinor });
-      journalEntries.push({ txn_id: txnId, account_id: toAccountId, category_id: null, amount_minor: amountMinor });
+      const journalEntries = [];
+      if (type === 'EXPENSE') {
+        journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: -amountMinor });
+        journalEntries.push({ txn_id: txnId, account_id: null, category_id: categoryId || null, amount_minor: amountMinor });
+      } else if (type === 'INCOME') {
+        journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: amountMinor });
+        journalEntries.push({ txn_id: txnId, account_id: null, category_id: categoryId || null, amount_minor: -amountMinor });
+      } else if (type === 'TRANSFER') {
+        journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: -amountMinor });
+        journalEntries.push({ txn_id: txnId, account_id: toAccountId, category_id: null, amount_minor: amountMinor });
+      }
+
+      await addTransaction({
+        id: txnId,
+        type,
+        amount_minor: amountMinor,
+        currency,
+        local_date: date,
+        local_time: format(new Date(), 'HH:mm'),
+        account_id: accountId,
+        to_account_id: type === 'TRANSFER' ? toAccountId : null,
+        category_id: type !== 'TRANSFER' ? (categoryId || null) : null,
+        merchant: merchant.trim() || null,
+        description: description.trim() || null,
+        notes: null,
+        payment_method: 'UPI',
+        need_want: type === 'EXPENSE' ? needWant : null,
+        tags: [],
+        imported: false,
+        source: 'WEB_MANUAL',
+        created_at: Date.now(),
+        updated_at: Date.now(),
+        deleted_at: null,
+      }, journalEntries);
+
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to save transaction. Please try again.');
+      setSubmitting(false);
     }
-
-    await addTransaction({
-      id: txnId,
-      type,
-      amount_minor: amountMinor,
-      currency,
-      local_date: date,
-      local_time: format(new Date(), 'HH:mm'),
-      account_id: accountId,
-      to_account_id: type === 'TRANSFER' ? toAccountId : null,
-      category_id: type !== 'TRANSFER' ? (categoryId || null) : null,
-      merchant: merchant || null,
-      description: description || null,
-      notes: null,
-      payment_method: 'UPI',
-      need_want: type === 'EXPENSE' ? needWant : null,
-      tags: [],
-      imported: false,
-      source: 'WEB_MANUAL',
-      created_at: Date.now(),
-      updated_at: Date.now(),
-      deleted_at: null,
-    }, journalEntries);
-
-    onClose();
   };
 
+  const activeTypeColor = type === 'EXPENSE'
+    ? 'var(--accent-danger)'
+    : type === 'INCOME'
+    ? 'var(--accent-mint)'
+    : 'var(--accent-blue)';
+
+  // Keep category list memoized cleanly in case needed for validation display
+  useMemo(() => categories.map(c => getCategoryDisplayName(c.id, categories)), [categories]);
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800 }}>Add Transaction</h2>
-          <button type="button" onClick={onClose} className="btn-ghost" style={{ padding: 6, borderRadius: '50%' }}>
-            <X size={18} />
+    <div className="modal-overlay" onClick={() => !submitting && onClose()}>
+      <div
+        className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add transaction"
+        onClick={e => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+          <div>
+            <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800 }}>Add Transaction</h2>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>Recorded via balanced double-entry ledger</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="icon-pill-btn"
+            aria-label="Close modal"
+            style={{ width: 34, height: 34, minWidth: 34, padding: 0 }}
+          >
+            <X size={16} />
           </button>
         </div>
 
-        {/* Transaction Type Selector */}
+        {/* Type Selector */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 18 }}>
           {[
-            { id: 'EXPENSE', label: 'Expense', icon: TrendingDown, color: 'var(--semantic-expense, #f43f5e)' },
-            { id: 'INCOME', label: 'Income', icon: TrendingUp, color: 'var(--semantic-income, #10b981)' },
-            { id: 'TRANSFER', label: 'Transfer', icon: ArrowRightLeft, color: 'var(--semantic-info, #0ea5e9)' },
+            { id: 'EXPENSE', label: 'Expense', icon: TrendingDown, color: 'var(--accent-danger)', bg: 'var(--accent-danger-dim)' },
+            { id: 'INCOME', label: 'Income', icon: TrendingUp, color: 'var(--accent-mint)', bg: 'var(--accent-mint-dim)' },
+            { id: 'TRANSFER', label: 'Transfer', icon: ArrowRightLeft, color: 'var(--accent-blue)', bg: 'var(--accent-blue-dim)' },
           ].map(item => {
             const Icon = item.icon;
             const isSelected = type === item.id;
@@ -127,7 +153,7 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setType(item.id as TxnType)}
+                onClick={() => { setType(item.id as TxnType); setError(''); }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -135,16 +161,16 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
                   gap: 6,
                   padding: '10px 8px',
                   borderRadius: 'var(--radius-md)',
-                  background: isSelected ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-                  border: isSelected ? `1px solid ${item.color}` : '1px solid var(--border-subtle)',
+                  background: isSelected ? item.bg : 'var(--bg-secondary)',
+                  border: isSelected ? `1.5px solid ${item.color}` : '1px solid var(--border-color)',
                   color: isSelected ? item.color : 'var(--text-secondary)',
                   cursor: 'pointer',
                   fontWeight: 700,
-                  fontSize: '0.85rem',
-                  transition: 'all 0.2s',
+                  fontSize: '0.84rem',
+                  transition: 'all 0.16s ease',
                 }}
               >
-                <Icon size={16} />
+                <Icon size={15} />
                 <span>{item.label}</span>
               </button>
             );
@@ -152,64 +178,55 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
         </div>
 
         <form onSubmit={handleSubmit}>
-          {/* Amount Input */}
           <div className="form-group">
-            <label className="form-label">Amount ({currency})</label>
+            <label className="form-label">Amount ({currency}) *</label>
             <input
               type="number"
               step="any"
+              min="0.01"
               placeholder="0.00"
               value={amountStr}
               onChange={e => setAmountStr(e.target.value)}
               autoFocus
+              required
+              className="tabular-nums"
               style={{
-                fontSize: '1.4rem',
+                fontSize: '1.45rem',
                 fontFamily: 'var(--font-outfit)',
                 fontWeight: 800,
-                color: type === 'EXPENSE' ? 'var(--semantic-expense, #f43f5e)' : type === 'INCOME' ? 'var(--semantic-income, #10b981)' : 'var(--semantic-info, #0ea5e9)',
+                color: activeTypeColor,
               }}
             />
           </div>
 
-          {/* Account Dropdown with Quick Bank Add */}
           <div className="form-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <label className="form-label" style={{ marginBottom: 0 }}>
-                {type === 'TRANSFER' ? 'From Account' : 'Account'}
+                {type === 'TRANSFER' ? 'From Account *' : 'Account *'}
               </label>
               <button
                 type="button"
                 onClick={() => setShowQuickAddBank(!showQuickAddBank)}
-                className="btn-ghost"
-                style={{
-                  fontSize: '0.75rem',
-                  color: 'var(--neon-cyan)',
-                  padding: '3px 8px',
-                  borderRadius: 'var(--radius-pill)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  background: showQuickAddBank ? 'var(--neon-cyan-glow)' : 'transparent',
-                }}
+                className="btn btn-xs btn-ghost"
+                style={{ color: 'var(--accent-primary)' }}
               >
-                <Plus size={12} /> {showQuickAddBank ? 'Close' : 'Add Bank / Account'}
+                <Plus size={12} /> {showQuickAddBank ? 'Close' : 'Quick Add Account'}
               </button>
             </div>
 
-            {/* Quick Add Bank Panel */}
             {showQuickAddBank && (
               <div
                 style={{
                   padding: 12,
                   marginBottom: 10,
                   borderRadius: 'var(--radius-md)',
-                  background: 'rgba(255, 255, 255, 0.04)',
-                  border: '1px solid var(--glass-border-bright)',
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
                 }}
               >
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Building2 size={13} style={{ color: 'var(--neon-cyan)' }} />
-                  Tap an institution to create & select immediately:
+                  <Building2 size={13} style={{ color: 'var(--accent-primary)' }} />
+                  Tap to create &amp; select immediately:
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {POPULAR_BANKS.map(bank => (
@@ -223,7 +240,7 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
                           name: bank.sampleName,
                           type: bank.defaultType,
                           institution: bank.name,
-                          last_four: '4291',
+                          last_four: null,
                           opening_balance_minor: 0,
                           currency,
                           include_in_net_worth: true,
@@ -236,7 +253,7 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
                         setShowQuickAddBank(false);
                       }}
                       style={{
-                        padding: '4px 10px',
+                        padding: '5px 10px',
                         borderRadius: 'var(--radius-pill)',
                         fontSize: '0.75rem',
                         fontWeight: 600,
@@ -247,10 +264,7 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 5,
-                        transition: 'transform 0.15s ease',
                       }}
-                      onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.05)'; }}
-                      onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; }}
                     >
                       <span style={{ width: 6, height: 6, borderRadius: '50%', background: bank.color }} />
                       {bank.name}
@@ -260,7 +274,8 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
               </div>
             )}
 
-            <select value={accountId} onChange={e => setAccountId(e.target.value)}>
+            <select value={accountId} onChange={e => setAccountId(e.target.value)} required>
+              {accounts.length === 0 && <option value="">No accounts — click Quick Add Account above</option>}
               {accounts.map(acc => (
                 <option key={acc.id} value={acc.id}>
                   {formatAccountLabel(acc)}
@@ -271,8 +286,9 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
 
           {type === 'TRANSFER' && (
             <div className="form-group">
-              <label className="form-label">To Account</label>
-              <select value={toAccountId} onChange={e => setToAccountId(e.target.value)}>
+              <label className="form-label">Destination Account *</label>
+              <select value={toAccountId} onChange={e => setToAccountId(e.target.value)} required>
+                <option value="">Select destination account</option>
                 {accounts.filter(a => a.id !== accountId).map(acc => (
                   <option key={acc.id} value={acc.id}>
                     {formatAccountLabel(acc)}
@@ -294,58 +310,68 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
             </div>
           )}
 
-          {/* Merchant / Description */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
               <label className="form-label">Merchant / Payee</label>
-              <input placeholder="e.g. Swiggy, Uber" value={merchant} onChange={e => setMerchant(e.target.value)} />
+              <input placeholder="e.g. Swiggy, Metro, Salary" value={merchant} onChange={e => setMerchant(e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label">Date</label>
-              <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+              <label className="form-label">Date *</label>
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} required />
             </div>
           </div>
 
-          {/* Need / Want / Saving Classification for Expenses */}
+          <div className="form-group">
+            <label className="form-label">Note (optional)</label>
+            <input placeholder="Optional memo or details" value={description} onChange={e => setDescription(e.target.value)} />
+          </div>
+
           {type === 'EXPENSE' && (
             <div className="form-group">
-              <label className="form-label">Spend Type (Budget)</label>
+              <label className="form-label">Budget Lane</label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                 {[
-                  { id: 'NEED', label: 'Need (Essential)', color: 'var(--semantic-info, #0ea5e9)' },
-                  { id: 'WANT', label: 'Want (Lifestyle)', color: '#a855f7' },
-                  { id: 'SAVING', label: 'Saving (Investment)', color: 'var(--semantic-income, #10b981)' },
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setNeedWant(item.id as NeedWant)}
-                    style={{
-                      padding: '8px',
-                      borderRadius: 'var(--radius-sm)',
-                      background: needWant === item.id ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-                      border: needWant === item.id ? `1px solid ${item.color}` : '1px solid var(--border-subtle)',
-                      color: needWant === item.id ? item.color : 'var(--text-tertiary)',
-                      fontSize: '0.78rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                  { id: 'NEED', label: 'Need (Essential)', color: 'var(--accent-blue)', bg: 'var(--accent-blue-dim)' },
+                  { id: 'WANT', label: 'Want (Lifestyle)', color: 'var(--accent-primary)', bg: 'var(--accent-primary-dim)' },
+                  { id: 'SAVING', label: 'Saving (Invest)', color: 'var(--accent-mint)', bg: 'var(--accent-mint-dim)' },
+                ].map(item => {
+                  const active = needWant === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setNeedWant(item.id as NeedWant)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: 'var(--radius-sm)',
+                        background: active ? item.bg : 'var(--bg-secondary)',
+                        border: active ? `1.5px solid ${item.color}` : '1px solid var(--border-color)',
+                        color: active ? item.color : 'var(--text-secondary)',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {error && <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 12 }}>{error}</div>}
+          {error && (
+            <div role="alert" style={{ color: 'var(--accent-danger)', background: 'var(--accent-danger-dim)', padding: '9px 12px', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', marginBottom: 14 }}>
+              {error}
+            </div>
+          )}
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose} style={{ flex: 1 }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting} style={{ flex: 1 }}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>
-              <Check size={16} /> Save Transaction
+            <button type="submit" className="btn btn-primary" disabled={submitting} style={{ flex: 2 }}>
+              <Check size={16} /> {submitting ? 'Saving...' : 'Save Transaction'}
             </button>
           </div>
         </form>

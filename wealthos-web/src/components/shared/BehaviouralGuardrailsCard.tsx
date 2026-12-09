@@ -101,7 +101,7 @@ export function BehaviouralGuardrailsCard() {
   const freezeMonths = (financialProfile as any)?.lifestyle_freeze_months || 24;
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
+    <div className="split-2-col">
       {/* 48-Hour Cooldown Wishlist (§5.14, Video 5) */}
       <div className="cyber-card" style={{ padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -173,7 +173,7 @@ export function BehaviouralGuardrailsCard() {
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#f1f5f9' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-primary)' }}>
                       {item.name}
                     </div>
                     <div style={{ fontSize: '0.7rem', color: isReady ? 'var(--neon-emerald)' : 'var(--neon-amber)' }}>
@@ -228,7 +228,7 @@ export function BehaviouralGuardrailsCard() {
             </button>
           </div>
 
-          <blockquote style={{ margin: '8px 0', fontSize: '0.92rem', fontWeight: 800, color: '#f1f5f9', fontStyle: 'italic', lineHeight: 1.4 }}>
+          <blockquote style={{ margin: '8px 0', fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)', fontStyle: 'italic', lineHeight: 1.4 }}>
             "{currentWisdom.quote}"
           </blockquote>
           <div style={{ fontSize: '0.74rem', color: 'var(--neon-cyan)', fontWeight: 600 }}>
@@ -246,7 +246,7 @@ export function BehaviouralGuardrailsCard() {
             gap: 8,
             padding: '8px 10px',
             borderRadius: 'var(--radius-sm)',
-            background: 'rgba(255, 255, 255, 0.03)',
+            background: 'var(--bg-secondary)',
             marginTop: 12,
             fontSize: '0.72rem',
             color: 'var(--text-tertiary)',

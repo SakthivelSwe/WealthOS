@@ -108,7 +108,7 @@ export function DebtSimulatorTab() {
           >
             Load Sample Loans
           </button>
-          <div style={{ padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244, 63, 94, 0.25)', fontSize: '0.82rem', fontWeight: 700, color: '#fff' }}>
+          <div style={{ padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.3)', fontSize: '0.82rem', fontWeight: 700, color: 'var(--neon-rose)' }}>
             Total Debt: ₹{formatIndian(totalDebtPaise / 100)}
           </div>
         </div>
@@ -133,7 +133,7 @@ export function DebtSimulatorTab() {
             <Award size={18} />
             Optimization Verdict (Appendix A.4 Reference)
           </div>
-          <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 900, color: '#fff', marginTop: 4 }}>
+          <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-primary)', marginTop: 4 }}>
             Avalanche saves ₹{formatIndian(comparison.interestSavedPaise / 100)} in interest
             {comparison.monthsSaved > 0 && ` and frees you ${comparison.monthsSaved} month(s) earlier`}!
           </div>
@@ -144,26 +144,26 @@ export function DebtSimulatorTab() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <label style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Extra Prepayment / Month:</label>
-          <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 8, padding: '4px 10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 8, padding: '4px 10px' }}>
             <span style={{ color: 'var(--neon-emerald)', fontWeight: 800, marginRight: 4 }}>+₹</span>
             <input
               type="text"
               value={extraPaymentStr}
               onChange={e => setExtraPaymentStr(e.target.value)}
-              style={{ width: 80, background: 'transparent', border: 'none', color: '#fff', fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '1rem', outline: 'none' }}
+              style={{ width: 80, background: 'transparent', border: 'none', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: '1rem', outline: 'none' }}
             />
           </div>
         </div>
       </div>
 
       {/* Side-by-Side Strategy Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 18 }}>
         {/* Snowball Card */}
         <Tilt3DCard>
           <div className="cyber-card" style={{ padding: 22, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '1rem', fontWeight: 800, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Flame size={18} style={{ color: '#fb923c' }} />
                   Debt Snowball
                 </span>
@@ -178,7 +178,7 @@ export function DebtSimulatorTab() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16, background: 'rgba(255,255,255,0.02)', padding: 14, borderRadius: 8 }}>
                 <div>
                   <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Debt-Free In:</span>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.4rem', fontWeight: 900, color: '#fff', marginTop: 2 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.4rem', fontWeight: 900, color: 'var(--text-primary)', marginTop: 2 }}>
                     {comparison.snowball.months} Months
                   </div>
                   <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
@@ -208,7 +208,7 @@ export function DebtSimulatorTab() {
           <div className="cyber-card" style={{ padding: 22, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '1rem', fontWeight: 800, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Zap size={18} style={{ color: 'var(--neon-emerald)' }} />
                   Debt Avalanche
                 </span>
@@ -223,7 +223,7 @@ export function DebtSimulatorTab() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16, background: 'rgba(255,255,255,0.02)', padding: 14, borderRadius: 8 }}>
                 <div>
                   <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Debt-Free In:</span>
-                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.4rem', fontWeight: 900, color: '#fff', marginTop: 2 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.4rem', fontWeight: 900, color: 'var(--text-primary)', marginTop: 2 }}>
                     {comparison.avalanche.months} Months
                   </div>
                   <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
@@ -250,8 +250,8 @@ export function DebtSimulatorTab() {
       </div>
 
       {/* Loan Management Table */}
-      <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'rgba(17,24,39,0.7)', border: '1px solid var(--glass-border)' }}>
-        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#fff', margin: '0 0 14px 0' }}>
+      <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'var(--bg-card)', border: '1px solid var(--glass-border)' }}>
+        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 14px 0' }}>
           Active Debts in Simulation ({customLoans.length})
         </h3>
 
@@ -272,7 +272,7 @@ export function DebtSimulatorTab() {
               }}
             >
               <div>
-                <span style={{ fontWeight: 800, color: '#fff', fontSize: '0.9rem' }}>{l.name}</span>
+                <span style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: '0.9rem' }}>{l.name}</span>
                 <span style={{ marginLeft: 8, fontSize: '0.75rem', fontWeight: 700, color: 'var(--neon-rose)', background: 'rgba(244,63,94,0.1)', padding: '2px 6px', borderRadius: 4 }}>
                   {(l.rateBps / 100).toFixed(1)}% APR
                 </span>
@@ -281,7 +281,7 @@ export function DebtSimulatorTab() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                 <div>
                   <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Balance: </span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#fff' }}>₹{formatIndian(l.balancePaise / 100)}</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--text-primary)' }}>₹{formatIndian(l.balancePaise / 100)}</span>
                 </div>
                 <div>
                   <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>Min Payment: </span>
@@ -306,14 +306,14 @@ export function DebtSimulatorTab() {
             placeholder="Loan Name (e.g. Card)"
             value={newLoanName}
             onChange={e => setNewLoanName(e.target.value)}
-            style={{ padding: '8px 10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#fff', fontSize: '0.82rem' }}
+            style={{ padding: '8px 10px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 6, color: 'var(--text-primary)', fontSize: '0.82rem' }}
           />
           <input
             type="text"
             placeholder="Balance (₹)"
             value={newLoanBalance}
             onChange={e => setNewLoanBalance(e.target.value)}
-            style={{ padding: '8px 10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#fff', fontSize: '0.82rem' }}
+            style={{ padding: '8px 10px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 6, color: 'var(--text-primary)', fontSize: '0.82rem' }}
           />
           <input
             type="number"
@@ -321,14 +321,14 @@ export function DebtSimulatorTab() {
             placeholder="APR %"
             value={newLoanApr}
             onChange={e => setNewLoanApr(e.target.value)}
-            style={{ padding: '8px 10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#fff', fontSize: '0.82rem' }}
+            style={{ padding: '8px 10px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 6, color: 'var(--text-primary)', fontSize: '0.82rem' }}
           />
           <input
             type="text"
             placeholder="Min Payment (₹)"
             value={newLoanMin}
             onChange={e => setNewLoanMin(e.target.value)}
-            style={{ padding: '8px 10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, color: '#fff', fontSize: '0.82rem' }}
+            style={{ padding: '8px 10px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 6, color: 'var(--text-primary)', fontSize: '0.82rem' }}
           />
           <button
             type="submit"

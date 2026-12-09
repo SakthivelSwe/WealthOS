@@ -233,13 +233,13 @@ export function PaydayWizardModal({
                 alignItems: 'center',
                 padding: '12px 14px',
                 borderRadius: 'var(--radius-md)',
-                background: 'rgba(255, 255, 255, 0.03)',
+                background: 'var(--bg-secondary)',
                 border: '1px solid var(--glass-border)',
                 marginBottom: 20,
               }}
             >
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#f1f5f9' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
                   Lifestyle Creep Lock (Video 4)
                 </div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
@@ -286,14 +286,14 @@ export function PaydayWizardModal({
                   style={{
                     padding: 12,
                     borderRadius: 'var(--radius-md)',
-                    background: 'rgba(255, 255, 255, 0.03)',
+                    background: 'var(--bg-secondary)',
                     border: '1px solid var(--glass-border)',
                   }}
                 >
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
                     {jar.replace(/_/g, ' ')}
                   </div>
-                  <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.2rem', fontWeight: 800, color: '#f1f5f9', marginTop: 4 }}>
+                  <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
                     {formatMoney(paise, currency, masked)}
                   </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--neon-cyan)', marginTop: 2 }}>

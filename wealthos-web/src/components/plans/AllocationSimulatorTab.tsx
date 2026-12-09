@@ -141,16 +141,16 @@ export function AllocationSimulatorTab() {
       </div>
 
       {isSavedNotice && (
-        <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-md)', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid var(--neon-emerald)', color: '#fff', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-md)', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid var(--neon-emerald)', color: 'var(--text-primary)', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 8 }}>
           <CheckCircle size={18} style={{ color: 'var(--neon-emerald)' }} />
           Salary plan successfully activated and saved to your financial profile!
         </div>
       )}
 
       {/* Simulator Control Bento */}
-      <div className="bento-grid" style={{ gridTemplateColumns: 'repeat(12, 1fr)', gap: 16 }}>
+      <div className="bento-grid">
         {/* Salary Slider & Input */}
-        <div className="col-span-12 md:col-span-6" style={{ gridColumn: 'span 6' }}>
+        <div className="col-span-6">
           <Tilt3DCard>
             <div className="cyber-card" style={{ padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
@@ -170,7 +170,7 @@ export function AllocationSimulatorTab() {
                   style={{
                     width: 140,
                     padding: '6px 10px',
-                    background: 'rgba(255,255,255,0.04)',
+                    background: 'var(--bg-secondary)',
                     border: '1px solid rgba(16,185,129,0.35)',
                     borderRadius: 8,
                     color: 'var(--neon-emerald)',
@@ -228,7 +228,7 @@ export function AllocationSimulatorTab() {
                     value={baselineStr}
                     onChange={e => setBaselineStr(e.target.value)}
                     className="form-control"
-                    style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontFamily: 'var(--font-mono)' }}
+                    style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 8, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}
                   />
                   <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                     Rent, mess, bills, transport
@@ -244,7 +244,7 @@ export function AllocationSimulatorTab() {
                     value={emiStr}
                     onChange={e => setEmiStr(e.target.value)}
                     className="form-control"
-                    style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontFamily: 'var(--font-mono)' }}
+                    style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 8, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}
                   />
                   <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                     1/7 salary ceiling rule
@@ -257,7 +257,7 @@ export function AllocationSimulatorTab() {
       </div>
 
       {/* Framework Selector & Guardrail Toggles */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: '16px 20px', borderRadius: 'var(--radius-lg)', background: 'rgba(17,24,39,0.7)', border: '1px solid var(--glass-border)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: '16px 20px', borderRadius: 'var(--radius-lg)', background: 'var(--bg-card)', border: '1px solid var(--glass-border)' }}>
         {/* Framework Switcher */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Framework:</span>
@@ -285,7 +285,7 @@ export function AllocationSimulatorTab() {
 
         {/* Behavioral Toggles (§5.14) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: '#fff', cursor: 'pointer' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={creepLock}
@@ -297,7 +297,7 @@ export function AllocationSimulatorTab() {
           </label>
 
           {selectedFramework === 'SIX_JAR' && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: '#fff', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={shiftPlay}
@@ -308,7 +308,7 @@ export function AllocationSimulatorTab() {
             </label>
           )}
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: '#fff', cursor: 'pointer' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
             <input
               type="checkbox"
               checked={emergencyFundComplete}
@@ -365,7 +365,7 @@ export function AllocationSimulatorTab() {
           <span style={{ fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--neon-cyan)', letterSpacing: '0.05em' }}>
             Daily Safe UPI Meter (30-Day Cycle)
           </span>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '2.1rem', fontWeight: 900, color: '#fff', marginTop: 4 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '2.1rem', fontWeight: 900, color: 'var(--text-primary)', marginTop: 4 }}>
             ₹{formatIndian(alloc.dailySafePaise / 100)} <span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>/ day</span>
           </div>
           <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
@@ -387,7 +387,7 @@ export function AllocationSimulatorTab() {
             </span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 800, paddingTop: 4, borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
-            <span style={{ color: '#fff' }}>Total Daily Cap:</span>
+            <span style={{ color: 'var(--text-primary)' }}>Total Daily Cap:</span>
             <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>
               ₹{formatIndian(alloc.dailySafePaise / 100 + Math.floor((financialProfile?.upi_needs_allowance_paise || 0) / 3000))}
             </span>
@@ -397,7 +397,7 @@ export function AllocationSimulatorTab() {
 
       {/* Jars Grid */}
       <div>
-        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#fff', marginBottom: 12 }}>
+        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 12 }}>
           Allocated Jars ({frameworkDef.order.length} Envelopes) — Sum: ₹{formatIndian(salaryPaise / 100)}
         </h3>
 
@@ -416,7 +416,7 @@ export function AllocationSimulatorTab() {
                 style={{
                   padding: 16,
                   borderRadius: 'var(--radius-md)',
-                  background: 'rgba(17,24,39,0.7)',
+                  background: 'var(--bg-card)',
                   border: `1px solid ${amount > 0 ? 'rgba(255,255,255,0.08)' : 'rgba(239,68,68,0.2)'}`,
                   position: 'relative',
                   overflow: 'hidden',
@@ -426,11 +426,11 @@ export function AllocationSimulatorTab() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: '1.4rem' }}>{meta.icon}</span>
                     <div>
-                      <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fff' }}>{meta.label}</div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-primary)' }}>{meta.label}</div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>{meta.desc}</div>
                     </div>
                   </div>
-                  <span style={{ fontSize: '0.75rem', fontWeight: 800, color: meta.color, background: 'rgba(255,255,255,0.04)', padding: '2px 6px', borderRadius: 4 }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 800, color: meta.color, background: 'var(--bg-secondary)', padding: '2px 6px', borderRadius: 4 }}>
                     {pct}%
                   </span>
                 </div>
@@ -464,22 +464,22 @@ export function AllocationSimulatorTab() {
       </div>
 
       {/* 7-7-7 Health Rules Strip (§5.6) */}
-      <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'rgba(17,24,39,0.7)', border: '1px solid var(--glass-border)' }}>
-        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#fff', margin: '0 0 14px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'var(--bg-card)', border: '1px solid var(--glass-border)' }}>
+        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 14px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
           <Shield size={18} style={{ color: 'var(--neon-cyan)' }} />
           7-7-7 Health Rules & Vital Signs Evaluation (§5.6)
         </h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
           {/* EMI Rule */}
-          <div style={{ padding: 14, borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+          <div style={{ padding: 14, borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>1/7 EMI Affordability</span>
               <span style={{ fontSize: '0.72rem', fontWeight: 800, color: emiHealth === 'GREEN' ? 'var(--neon-emerald)' : emiHealth === 'AMBER' ? 'var(--neon-amber)' : 'var(--neon-rose)' }}>
                 ● {emiHealth}
               </span>
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.15rem', fontWeight: 800, color: '#fff', marginTop: 4 }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
               ₹{formatIndian(emiPaise / 100)} / month
             </div>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
@@ -488,14 +488,14 @@ export function AllocationSimulatorTab() {
           </div>
 
           {/* Savings Rate Rule */}
-          <div style={{ padding: 14, borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+          <div style={{ padding: 14, borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Savings Rate (≥20%)</span>
               <span style={{ fontSize: '0.72rem', fontWeight: 800, color: savingsRateHealth === 'GREEN' ? 'var(--neon-emerald)' : savingsRateHealth === 'AMBER' ? 'var(--neon-amber)' : 'var(--neon-rose)' }}>
                 ● {savingsRateHealth}
               </span>
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.15rem', fontWeight: 800, color: '#fff', marginTop: 4 }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
               {salaryPaise > 0 ? ((totalSavingsPaise * 100) / salaryPaise).toFixed(1) : '0'}%
             </div>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
@@ -504,14 +504,14 @@ export function AllocationSimulatorTab() {
           </div>
 
           {/* Emergency Fund Target */}
-          <div style={{ padding: 14, borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+          <div style={{ padding: 14, borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Emergency Target (7 Mo)</span>
               <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--neon-cyan)' }}>
                 ● 7 MONTHS
               </span>
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.15rem', fontWeight: 800, color: '#fff', marginTop: 4 }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
               ₹{formatIndian(emergencyTargetPaise / 100)}
             </div>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>

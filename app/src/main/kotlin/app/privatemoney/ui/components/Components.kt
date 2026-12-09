@@ -115,12 +115,12 @@ fun Hairline(modifier: Modifier = Modifier) {
     )
 }
 
-/** Glassmorphic card surface with glowing subtle border and curved corners. */
+/** FinTech 2.0 card surface with clean border and subtle rounded elevation. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+    cornerRadius: Dp = 18.dp,
+    backgroundColor: Color = MaterialTheme.colorScheme.surface,
     borderColor: Color = LocalFinanceColors.current.glassBorder,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -137,12 +137,12 @@ fun GlassCard(
     }
 }
 
-/** Sleek modern progress bar with animated fill and gradient styling. */
+/** Sleek modern progress bar with animated fill and FinTech 2.0 gradient styling. */
 @Composable
 fun LinearProgressModern(
     progress: Float,
     modifier: Modifier = Modifier,
-    brush: Brush = Brush.horizontalGradient(listOf(Color(0xFF10B981), Color(0xFF059669))),
+    brush: Brush = Brush.horizontalGradient(listOf(Color(0xFF7957E8), Color(0xFF38D9A9))),
     trackColor: Color = LocalFinanceColors.current.hairline,
     height: Dp = 8.dp,
 ) {
@@ -181,7 +181,7 @@ fun CategoryGlyph(
     val finance = LocalFinanceColors.current
     val baseColor = customColor ?: when (type) {
         TransactionType.INCOME -> finance.positive
-        TransactionType.EXPENSE -> Color(0xFF818CF8)
+        TransactionType.EXPENSE -> MaterialTheme.colorScheme.primary
         TransactionType.TRANSFER -> finance.info
     }
 

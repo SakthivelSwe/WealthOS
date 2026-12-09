@@ -229,7 +229,16 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
+    <div
+      className="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Import Bank Statement"
+      tabIndex={-1}
+      onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
+      onClick={onClose}
+      style={{ zIndex: 1200 }}
+    >
       <div
         className="modal-content"
         onClick={e => e.stopPropagation()}
@@ -252,7 +261,7 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
               Multi-bank statement ingestion with double-entry reconciliation &amp; mandate radar
             </p>
           </div>
-          <button type="button" onClick={onClose} className="btn-ghost" style={{ padding: 6, borderRadius: '50%' }}>
+          <button type="button" onClick={onClose} className="btn-ghost" aria-label="Close" style={{ padding: 6, borderRadius: '50%' }}>
             <X size={18} />
           </button>
         </div>
@@ -260,7 +269,7 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
         {importSuccess !== null ? (
           <div style={{ textAlign: 'center', padding: '36px 16px' }}>
             <CheckCircle2 size={56} style={{ color: 'var(--neon-emerald)', margin: '0 auto 16px auto' }} />
-            <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.3rem', fontWeight: 800, color: '#f1f5f9' }}>
+            <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               Successfully Imported {importSuccess} Transactions!
             </h3>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-tertiary)', marginTop: 6, marginBottom: 24 }}>
@@ -353,9 +362,9 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
                     width: '100%',
                     padding: 10,
                     borderRadius: 'var(--radius-md)',
-                    background: 'rgba(255,255,255,0.03)',
+                    background: 'var(--bg-secondary)',
                     border: '1px solid var(--glass-border)',
-                    color: '#f8fafc',
+                    color: 'var(--text-primary)',
                     fontFamily: 'monospace',
                     fontSize: '0.78rem',
                   }}
@@ -364,7 +373,7 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
             )}
 
             {error && (
-              <div style={{ background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', borderRadius: 'var(--radius-md)', padding: '10px 14px', marginBottom: 14, fontSize: '0.84rem', color: '#fca5a5' }}>
+              <div style={{ background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', borderRadius: 'var(--radius-md)', padding: '10px 14px', marginBottom: 14, fontSize: '0.84rem', color: 'var(--accent-danger)' }}>
                 ⚠️ {error}
               </div>
             )}
@@ -606,7 +615,7 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
                 {/* Table of Rows */}
                 <div style={{ border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)', overflowX: 'auto', maxHeight: 320, overflowY: 'auto', marginBottom: 16 }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', textAlign: 'left' }}>
-                    <thead style={{ background: 'rgba(255,255,255,0.04)', borderBottom: '1px solid var(--glass-border)', position: 'sticky', top: 0 }}>
+                    <thead style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--glass-border)', position: 'sticky', top: 0 }}>
                       <tr>
                         <th style={{ padding: '8px 12px', width: 40 }}></th>
                         <th style={{ padding: '8px 12px' }}>Date</th>
@@ -641,7 +650,7 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
                             {row.date}
                           </td>
                           <td style={{ padding: '8px 12px', maxWidth: 300 }}>
-                            <div style={{ fontWeight: 600, color: '#f1f5f9' }}>
+                            <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                               {row.merchant || row.description}
                             </div>
                             <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', display: 'flex', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>

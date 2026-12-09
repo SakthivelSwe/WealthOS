@@ -59,15 +59,15 @@ export function EmiSimulatorTab() {
           </p>
         </div>
 
-        <div style={{ padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+        <div style={{ padding: '6px 14px', borderRadius: 'var(--radius-pill)', background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
           Salary reference: ₹{formatIndian(salaryPaise / 100)} / mo
         </div>
       </div>
 
       {/* Control Bento */}
-      <div className="bento-grid" style={{ gridTemplateColumns: 'repeat(12, 1fr)', gap: 16 }}>
+      <div className="bento-grid">
         {/* Total Price */}
-        <div style={{ gridColumn: 'span 3' }}>
+        <div className="col-span-3">
           <Tilt3DCard>
             <div className="cyber-card" style={{ padding: 18 }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Asset / Purchase Price (₹)</label>
@@ -75,7 +75,7 @@ export function EmiSimulatorTab() {
                 type="text"
                 value={priceStr}
                 onChange={e => setPriceStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 8, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 ₹{formatIndian(pricePaise / 100)} total
@@ -93,7 +93,7 @@ export function EmiSimulatorTab() {
                 type="text"
                 value={downPaymentStr}
                 onChange={e => setDownPaymentStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)', borderRadius: 8, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 Loan: ₹{formatIndian(loanPrincipalPaise / 100)}
@@ -114,7 +114,7 @@ export function EmiSimulatorTab() {
                 max="40"
                 value={rateStr}
                 onChange={e => setRateStr(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-amber)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
+                style={{ width: '100%', padding: '8px 12px', background: 'var(--bg-secondary)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: 'var(--neon-amber)', fontFamily: 'var(--font-mono)', fontSize: '1.1rem', marginTop: 6 }}
               />
               <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: 4, display: 'block' }}>
                 Reducing balance rate
@@ -164,7 +164,7 @@ export function EmiSimulatorTab() {
             <span style={{ fontSize: '0.78rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--neon-amber)' }}>
               Monthly EMI Commitment
             </span>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '2.2rem', fontWeight: 900, color: '#fff', marginTop: 4 }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '2.2rem', fontWeight: 900, color: 'var(--text-primary)', marginTop: 4 }}>
               ₹{formatIndian(emiResult.emiPaise / 100)} <span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>/ mo</span>
             </div>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
@@ -202,8 +202,8 @@ export function EmiSimulatorTab() {
 
       {/* Job-Loss Survival Check (§5.10) */}
       {affordability && (
-        <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'rgba(17,24,39,0.7)', border: '1px solid var(--glass-border)' }}>
-          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#fff', margin: '0 0 14px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ padding: 20, borderRadius: 'var(--radius-lg)', background: 'var(--bg-card)', border: '1px solid var(--glass-border)' }}>
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 14px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldAlert size={18} style={{ color: 'var(--neon-cyan)' }} />
             Job-Loss Survival Stress-Test (Video 11 / §5.10)
           </h3>
@@ -211,7 +211,7 @@ export function EmiSimulatorTab() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
             <div style={{ padding: 14, borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
               <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>Combined Monthly Burn (Baseline + New EMI):</span>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.2rem', fontWeight: 800, color: '#fff', marginTop: 4 }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
                 ₹{formatIndian((baselinePaise + (emiResult?.emiPaise || 0)) / 100)} / mo
               </div>
               <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
@@ -247,7 +247,7 @@ export function EmiSimulatorTab() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Clock size={24} style={{ color: 'var(--neon-cyan)' }} />
           <div>
-            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#fff' }}>
+            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               48-Hour Emotional Purchase Cooldown Rule (Video 5)
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>

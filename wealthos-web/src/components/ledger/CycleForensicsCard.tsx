@@ -106,7 +106,7 @@ export function CycleForensicsCard({ onOpenJoylessReview }: CycleForensicsCardPr
         border: forensics.isVelocityAlertTriggered
           ? '1px solid rgba(239, 68, 68, 0.4)'
           : '1px solid var(--glass-border)',
-        background: 'rgba(17, 24, 39, 0.85)',
+        background: 'var(--bg-card)',
         marginBottom: 20,
         position: 'relative',
         overflow: 'hidden',
@@ -201,7 +201,7 @@ export function CycleForensicsCard({ onOpenJoylessReview }: CycleForensicsCardPr
               <div style={{ fontSize: '0.72rem', color: forensics.sevenDaySalarySpendPct > 50 ? 'var(--neon-rose)' : 'var(--neon-cyan)', fontWeight: 700, textTransform: 'uppercase' }}>
                 First 7 Days Spend
               </div>
-              <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.35rem', fontWeight: 800, color: '#f1f5f9', marginTop: 4 }}>
+              <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 4 }}>
                 {formatMoney(forensics.first7DaysSpendPaise, currency, masked)}
               </div>
               <div style={{ fontSize: '0.75rem', color: forensics.sevenDaySalarySpendPct > 50 ? 'var(--neon-rose)' : 'var(--text-tertiary)', marginTop: 4 }}>
@@ -263,12 +263,12 @@ export function CycleForensicsCard({ onOpenJoylessReview }: CycleForensicsCardPr
                     style={{
                       padding: 12,
                       borderRadius: 'var(--radius-md)',
-                      background: 'rgba(255, 255, 255, 0.03)',
+                      background: 'var(--bg-secondary)',
                       border: '1px solid var(--glass-border)',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#f1f5f9' }}>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                         {bucketIcons[key]} {b.label}
                       </span>
                       <span style={{ fontSize: '0.78rem', fontWeight: 800, color }}>{b.percentage}%</span>
@@ -279,7 +279,7 @@ export function CycleForensicsCard({ onOpenJoylessReview }: CycleForensicsCardPr
                     </div>
 
                     {/* Progress Bar */}
-                    <div style={{ height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.06)', marginTop: 8, overflow: 'hidden' }}>
+                    <div style={{ height: 4, borderRadius: 2, background: 'var(--bg-secondary)', marginTop: 8, overflow: 'hidden' }}>
                       <div style={{ height: '100%', width: `${Math.min(100, b.percentage)}%`, background: color }} />
                     </div>
 
@@ -321,7 +321,7 @@ export function CycleForensicsCard({ onOpenJoylessReview }: CycleForensicsCardPr
                         borderBottom: idx < 4 ? '1px solid rgba(255,255,255,0.04)' : 'none',
                       }}
                     >
-                      <span style={{ color: '#f1f5f9', fontWeight: 600 }}>
+                      <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
                         <span style={{ color: 'var(--text-tertiary)', marginRight: 6 }}>#{idx + 1}</span>
                         {m.merchant}
                         <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginLeft: 6 }}>({m.count} scans)</span>
@@ -364,7 +364,7 @@ export function CycleForensicsCard({ onOpenJoylessReview }: CycleForensicsCardPr
                   style={{
                     marginTop: 12,
                     background: 'var(--neon-rose)',
-                    color: '#fff',
+                    color: 'var(--text-primary)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',

@@ -206,7 +206,7 @@ private fun CategoryBreakdownCard(state: InsightsUiState) {
                     style = TextStyle(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF38BDF8),
+                        color = MaterialTheme.colorScheme.primary,
                         letterSpacing = 1.sp,
                     ),
                 )
@@ -278,14 +278,14 @@ private fun CategoryBreakdownCard(state: InsightsUiState) {
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF818CF8)),
+                                        .background(MaterialTheme.colorScheme.primary),
                                 )
                                 Text(
                                     text = cat.name.uppercase(),
                                     style = TextStyle(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         letterSpacing = 0.5.sp,
                                     ),
                                     maxLines = 1,
@@ -299,7 +299,7 @@ private fun CategoryBreakdownCard(state: InsightsUiState) {
                                     .height(6.dp)
                                     .padding(horizontal = 8.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(Color(0x22FFFFFF)),
+                                    .background(finance.hairline),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -308,7 +308,7 @@ private fun CategoryBreakdownCard(state: InsightsUiState) {
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(
                                             Brush.horizontalGradient(
-                                                listOf(Color(0xFF818CF8), Color(0xFFA78BFA)),
+                                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
                                             ),
                                         ),
                                 )
@@ -320,7 +320,7 @@ private fun CategoryBreakdownCard(state: InsightsUiState) {
                                 style = TextStyle(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 ),
                             )
                         }
@@ -340,6 +340,7 @@ private fun CategoryDonutChart(
     modifier: Modifier = Modifier,
 ) {
     val total = expenses + savings + emis
+    val emptyTrackColor = MaterialTheme.colorScheme.surfaceVariant
     Canvas(modifier = modifier.size(140.dp)) {
         val strokeWidth = 24.dp.toPx()
         val radius = (size.minDimension - strokeWidth) / 2
@@ -347,7 +348,7 @@ private fun CategoryDonutChart(
 
         if (total <= 0) {
             drawCircle(
-                color = Color(0xFF2A2D3A),
+                color = emptyTrackColor,
                 radius = radius,
                 center = center,
                 style = Stroke(width = strokeWidth),
@@ -452,7 +453,7 @@ private fun WeeklyPacingCard(state: InsightsUiState) {
                     style = TextStyle(
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                     ),
                 )
 
@@ -502,7 +503,7 @@ private fun WeeklyPacingCard(state: InsightsUiState) {
                         )
                         Text(
                             text = "Over-Expense Alert: Outflows pacing higher than last week. Restrict discretionary spending in ${pacing.topCategoryName}.",
-                            style = TextStyle(fontSize = 11.sp, color = Color(0xFFFDE68A), lineHeight = 15.sp),
+                            style = TextStyle(fontSize = 11.sp, color = finance.warning, lineHeight = 15.sp),
                         )
                     }
                 }
@@ -513,7 +514,7 @@ private fun WeeklyPacingCard(state: InsightsUiState) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x15FFFFFF))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(vertical = 12.dp, horizontal = 10.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
             ) {
@@ -523,11 +524,11 @@ private fun WeeklyPacingCard(state: InsightsUiState) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         MoneyFormat.format(pacing.dailyAvgMinor, state.currency),
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
                     )
                 }
 
-                Box(modifier = Modifier.width(1.dp).height(24.dp).background(Color(0x22FFFFFF)))
+                Box(modifier = Modifier.width(1.dp).height(24.dp).background(finance.hairline))
 
                 // Top Category
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -535,12 +536,12 @@ private fun WeeklyPacingCard(state: InsightsUiState) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         pacing.topCategoryName,
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B)),
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = finance.warning),
                         maxLines = 1,
                     )
                 }
 
-                Box(modifier = Modifier.width(1.dp).height(24.dp).background(Color(0x22FFFFFF)))
+                Box(modifier = Modifier.width(1.dp).height(24.dp).background(finance.hairline))
 
                 // Last Week
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -548,7 +549,7 @@ private fun WeeklyPacingCard(state: InsightsUiState) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         MoneyFormat.format(pacing.spentLastWeekMinor, state.currency),
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White),
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface),
                     )
                 }
             }
@@ -612,8 +613,8 @@ private fun AiWealthAdvisorCard(
                     onClick = onRequestAi,
                     enabled = !state.isAiLoading,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF6366F1),
-                        contentColor = Color.White,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -621,7 +622,7 @@ private fun AiWealthAdvisorCard(
                     if (state.isAiLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(14.dp),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp,
                         )
                     } else {
@@ -638,13 +639,13 @@ private fun AiWealthAdvisorCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x22818CF8))
-                        .border(1.dp, Color(0x44818CF8), RoundedCornerShape(12.dp))
+                        .background(finance.primaryGlow)
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                         .padding(14.dp),
                 ) {
                     Text(
                         text = state.aiAdvice,
-                        style = TextStyle(fontSize = 12.sp, color = Color.White, lineHeight = 18.sp),
+                        style = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 18.sp),
                     )
                 }
             }
@@ -661,7 +662,7 @@ private fun AiWealthAdvisorCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x11FFFFFF))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .padding(12.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -672,7 +673,7 @@ private fun AiWealthAdvisorCard(
                             ) {
                                 Text(
                                     text = book.title,
-                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8)),
+                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = finance.info),
                                 )
                                 Text(
                                     text = book.author,
@@ -681,11 +682,11 @@ private fun AiWealthAdvisorCard(
                             }
                             Text(
                                 text = book.quote,
-                                style = TextStyle(fontSize = 11.sp, color = Color(0xFFE2E8F0), fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                                style = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
                             )
                             Text(
                                 text = "Rule: ${book.actionableRule}",
-                                style = TextStyle(fontSize = 10.sp, color = Color(0xFF34D399), fontWeight = FontWeight.Medium),
+                                style = TextStyle(fontSize = 10.sp, color = finance.positive, fontWeight = FontWeight.Medium),
                             )
                         }
                     }

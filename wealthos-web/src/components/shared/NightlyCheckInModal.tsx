@@ -87,7 +87,7 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
         onClick={e => e.stopPropagation()}
         style={{
           maxWidth: 620,
-          background: 'rgba(13, 19, 34, 0.95)',
+          background: 'var(--bg-card)',
           backdropFilter: 'blur(24px)',
           border: '1px solid rgba(168, 85, 247, 0.3)',
           boxShadow: '0 25px 60px -15px var(--neon-purple-glow)',
@@ -105,14 +105,14 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#fff',
+                color: 'var(--text-primary)',
                 boxShadow: '0 0 16px var(--neon-purple-glow)',
               }}
             >
               <Moon size={18} />
             </div>
             <div>
-              <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, margin: 0, color: '#f8fafc' }}>
+              <h2 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.25rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
                 Nightly Financial Check-in
               </h2>
               <div style={{ fontSize: '0.78rem', color: 'var(--neon-purple)', fontWeight: 600 }}>
@@ -143,7 +143,7 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
             >
               <CheckCircle2 size={36} />
             </div>
-            <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.4rem', fontWeight: 800, color: '#f8fafc', marginBottom: 8 }}>
+            <h3 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 8 }}>
               Nightly Check-in Complete!
             </h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: 0 }}>
@@ -225,7 +225,7 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
                         key={t.id}
                         style={{
                           padding: '10px 14px',
-                          background: 'rgba(255, 255, 255, 0.03)',
+                          background: 'var(--bg-secondary)',
                           border: '1px solid var(--glass-border)',
                           borderRadius: 'var(--radius-md)',
                           display: 'flex',
@@ -235,7 +235,7 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
                         }}
                       >
                         <div style={{ overflow: 'hidden' }}>
-                          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {t.merchant || t.description || 'Spend Entry'}
                           </div>
                           <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
@@ -304,7 +304,7 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
                           minWidth: 160,
                         }}
                       >
-                        <div style={{ fontWeight: 700, fontSize: '0.8rem', color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {item.name}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: isReady ? 'var(--neon-emerald)' : 'var(--neon-amber)', marginTop: 2 }}>

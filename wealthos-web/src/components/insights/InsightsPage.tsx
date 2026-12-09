@@ -32,8 +32,8 @@ import { format, subMonths, startOfMonth, endOfMonth, subWeeks, startOfWeek, end
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
 const COLORS = [
-  '#06b6d4', '#6366f1', '#10b981', '#f43f5e', '#f59e0b',
-  '#a855f7', '#3b82f6', '#ec4899', '#14b8a6', '#eab308'
+  '#7957E8', '#38D9A9', '#45B7E8', '#FFB86B', '#F43F5E',
+  '#A78BFA', '#16B88A', '#398CEB', '#F5A34A', '#EC4899'
 ];
 
 interface CoachData {
@@ -366,7 +366,7 @@ export function InsightsPage() {
         </div>
 
         {/* Period Selector Pills */}
-        <div style={{ display: 'flex', gap: 4, background: 'rgba(255, 255, 255, 0.04)', padding: 4, borderRadius: 'var(--radius-pill)', border: '1px solid var(--glass-border)' }}>
+        <div style={{ display: 'flex', gap: 4, background: 'var(--bg-card)', padding: 4, borderRadius: 'var(--radius-pill)', border: '1px solid var(--border-color)' }}>
           {[
             { id: 'month', label: '1M' },
             { id: '3months', label: '3M' },
@@ -375,9 +375,10 @@ export function InsightsPage() {
           ].map(p => (
             <button
               key={p.id}
+              type="button"
               onClick={() => setPeriod(p.id as any)}
               className={`btn btn-sm ${period === p.id ? 'btn-primary' : 'btn-ghost'}`}
-              style={{ padding: '4px 12px', fontSize: '0.75rem', borderRadius: 'var(--radius-pill)' }}
+              style={{ padding: '4px 12px', fontSize: '0.75rem', borderRadius: 'var(--radius-pill)', border: 'none' }}
             >
               {p.label}
             </button>
@@ -464,21 +465,22 @@ export function InsightsPage() {
               <div style={{ height: 260 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={monthlyTrend} margin={{ left: 10, right: 15, top: 10, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                    <XAxis dataKey="month" tick={{ fill: '#64748b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+                    <XAxis dataKey="month" tick={{ fill: 'var(--text-tertiary)', fontSize: 12 }} axisLine={false} tickLine={false} />
                     <YAxis
                       width={65}
-                      tick={{ fill: '#64748b', fontSize: 11 }}
+                      tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v) => v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`}
                     />
                     <Tooltip
-                      contentStyle={{ background: 'rgba(13, 19, 34, 0.95)', border: '1px solid var(--glass-border-bright)', borderRadius: 12 }}
+                      contentStyle={{ background: 'var(--tooltip-bg)', border: '1px solid var(--border-color)', borderRadius: 12, color: 'var(--text-primary)' }}
+                      labelStyle={{ color: 'var(--text-primary)', fontWeight: 700 }}
                       formatter={(v: any) => formatMoney(Math.round(Number(v || 0) * 100), currency, masked)}
                     />
-                    <Bar dataKey="income" fill="var(--neon-emerald)" radius={[6, 6, 0, 0]} name="Income" />
-                    <Bar dataKey="expense" fill="var(--neon-rose)" radius={[6, 6, 0, 0]} name="Expense" />
+                    <Bar dataKey="income" fill="var(--accent-mint)" radius={[6, 6, 0, 0]} name="Income" />
+                    <Bar dataKey="expense" fill="var(--accent-danger)" radius={[6, 6, 0, 0]} name="Expense" />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -488,10 +490,10 @@ export function InsightsPage() {
 
         <div className="col-span-5">
           <Tilt3DCard maxTilt={4}>
-            <div className="cyber-card">
+            <div className="cyber-card" style={{ height: '100%' }}>
               <div className="cyber-header">
                 <div className="cyber-title-group">
-                  <div className="cyber-icon-badge" style={{ background: 'var(--neon-cyan-glow)', color: 'var(--neon-cyan)' }}>
+                  <div className="cyber-icon-badge" style={{ background: 'var(--accent-primary-dim)', color: 'var(--accent-primary)' }}>
                     <Sparkles size={18} />
                   </div>
                   <div>
@@ -502,23 +504,27 @@ export function InsightsPage() {
               </div>
 
               {categoryBreakdown.length > 0 ? (
-                <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-                  <PieChart width={180} height={180}>
-                    <Pie data={categoryBreakdown} cx={90} cy={90} innerRadius={55} outerRadius={80} dataKey="value" strokeWidth={0}>
-                      {categoryBreakdown.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{ background: 'rgba(13, 19, 34, 0.95)', border: '1px solid var(--glass-border-bright)', borderRadius: 8, fontSize: 12 }}
-                      formatter={(v: any) => formatMoney(Math.round(Number(v || 0) * 100), currency, masked)}
-                    />
-                  </PieChart>
+                <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <div style={{ width: 180, height: 180, flexShrink: 0 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={categoryBreakdown} cx="50%" cy="50%" innerRadius={52} outerRadius={78} dataKey="value" strokeWidth={0} animationDuration={450}>
+                          {categoryBreakdown.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                        </Pie>
+                        <Tooltip
+                          contentStyle={{ background: 'var(--tooltip-bg)', border: '1px solid var(--border-color)', borderRadius: 8, fontSize: 12, color: 'var(--text-primary)' }}
+                          formatter={(v: any) => formatMoney(Math.round(Number(v || 0) * 100), currency, masked)}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
 
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ flex: '1 1 180px', display: 'flex', flexDirection: 'column', gap: 7, minWidth: 0 }}>
                     {categoryBreakdown.slice(0, 6).map((cat) => (
                       <div key={cat.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <div style={{ width: 8, height: 8, borderRadius: '50%', background: cat.color, flexShrink: 0 }} />
-                        <span style={{ fontSize: '0.8rem', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cat.name}</span>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)' }}>{cat.pct}%</span>
+                        <span style={{ fontSize: '0.8rem', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-primary)' }}>{cat.name}</span>
+                        <span className="tabular-nums" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>{cat.pct}%</span>
                       </div>
                     ))}
                   </div>
@@ -536,7 +542,7 @@ export function InsightsPage() {
         <div className="cyber-card">
           <div className="cyber-header">
             <div className="cyber-title-group">
-              <div className="cyber-icon-badge" style={{ background: 'rgba(6, 182, 212, 0.15)', color: 'var(--neon-cyan)' }}>
+              <div className="cyber-icon-badge" style={{ background: 'var(--accent-blue-dim)', color: 'var(--accent-blue)' }}>
                 <TrendingUp size={18} />
               </div>
               <div>
@@ -546,7 +552,7 @@ export function InsightsPage() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
             {categoryComparison.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-tertiary)', gridColumn: '1 / -1' }}>
                 No category expense data to compare between months
@@ -560,15 +566,16 @@ export function InsightsPage() {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     padding: '12px 16px',
-                    background: 'rgba(255, 255, 255, 0.02)',
-                    border: '1px solid var(--glass-border)',
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-subtle)',
                     borderRadius: 'var(--radius-md)',
+                    gap: 10,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontSize: '1.4rem' }}>{item.icon}</span>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#f8fafc' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <span style={{ fontSize: '1.35rem', flexShrink: 0 }}>{item.icon}</span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {item.name}
                       </div>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
@@ -577,15 +584,16 @@ export function InsightsPage() {
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#f8fafc' }}>
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div className="tabular-nums" style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--text-primary)' }}>
                       {formatMoney(item.thisMonthMinor, currency, masked)}
                     </div>
                     <div
+                      className="tabular-nums"
                       style={{
-                        fontSize: '0.74rem',
+                        fontSize: '0.73rem',
                         fontWeight: 700,
-                        color: item.deltaMinor > 0 ? 'var(--neon-rose)' : item.deltaMinor < 0 ? 'var(--neon-emerald)' : 'var(--text-tertiary)',
+                        color: item.deltaMinor > 0 ? 'var(--accent-danger)' : item.deltaMinor < 0 ? 'var(--accent-mint)' : 'var(--text-tertiary)',
                       }}
                     >
                       {item.deltaMinor > 0
@@ -740,10 +748,10 @@ export function InsightsPage() {
               {/* 1. Cashflow & Leak Diagnosis */}
               {coachResult.cashflowLeakDiagnosis && (
                 <div>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--neon-rose)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-danger)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <AlertTriangle size={14} /> Cashflow & Leak Diagnosis
                   </div>
-                  <div style={{ padding: '12px 16px', background: 'var(--neon-rose-glow)', border: '1px solid rgba(244, 63, 94, 0.3)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: '#f1f5f9' }}>
+                  <div style={{ padding: '12px 16px', background: 'var(--accent-danger-dim)', border: '1px solid rgba(244, 63, 94, 0.3)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
                     {coachResult.cashflowLeakDiagnosis}
                   </div>
                 </div>
@@ -752,10 +760,10 @@ export function InsightsPage() {
               {/* 2. Payday First 48-Hours Transfer Plan */}
               {coachResult.paydayTransferPlan && (
                 <div>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--neon-emerald)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-mint)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <CheckCircle2 size={14} /> Payday First 48-Hours Action Plan
                   </div>
-                  <div style={{ padding: '12px 16px', background: 'var(--neon-emerald-glow)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: '#f1f5f9' }}>
+                  <div style={{ padding: '12px 16px', background: 'var(--accent-mint-dim)', border: '1px solid rgba(56, 217, 169, 0.3)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
                     {coachResult.paydayTransferPlan}
                   </div>
                 </div>
@@ -764,10 +772,10 @@ export function InsightsPage() {
               {/* 3. Reference Framework Context */}
               {coachResult.allocationFrameworkContext && (
                 <div>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--neon-cyan)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Compass size={14} /> Allocation Framework Context (Videos 1-16)
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-blue)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Compass size={14} /> Allocation Framework Context
                   </div>
-                  <div style={{ padding: '12px 16px', background: 'rgba(6, 182, 212, 0.08)', border: '1px solid rgba(6, 182, 212, 0.25)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: '#f1f5f9' }}>
+                  <div style={{ padding: '12px 16px', background: 'var(--accent-blue-dim)', border: '1px solid rgba(69, 183, 232, 0.3)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
                     {coachResult.allocationFrameworkContext}
                   </div>
                 </div>
@@ -776,10 +784,10 @@ export function InsightsPage() {
               {/* 4. 7-7-7 Health & Emergency Runway */}
               {coachResult.emergencyAndSevenSevenSeven && (
                 <div>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--neon-indigo)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-primary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <ShieldCheck size={14} /> 7-7-7 Health & Emergency Runway
                   </div>
-                  <div style={{ padding: '12px 16px', background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.25)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: '#f1f5f9' }}>
+                  <div style={{ padding: '12px 16px', background: 'var(--accent-primary-dim)', border: '1px solid rgba(121, 87, 232, 0.3)', borderRadius: 'var(--radius-md)', fontSize: '0.86rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
                     {coachResult.emergencyAndSevenSevenSeven}
                   </div>
                 </div>
@@ -810,33 +818,33 @@ export function InsightsPage() {
                 <span className="badge badge-cyan">Google Search Grounded</span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
                 {/* Benchmark Nifty / Sensex */}
-                <div style={{ padding: '14px', background: 'rgba(6, 182, 212, 0.06)', border: '1px solid rgba(6, 182, 212, 0.25)', borderRadius: 'var(--radius-md)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--neon-cyan)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ padding: '14px', background: 'var(--accent-blue-dim)', border: '1px solid rgba(69, 183, 232, 0.28)', borderRadius: 'var(--radius-md)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-blue)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <BarChart2 size={14} /> Nifty 50 & Sensex Trend
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#f1f5f9', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.45 }}>
                     {marketResult.niftyLevelAndTrend || 'Live index benchmark data active.'}
                   </div>
                 </div>
 
                 {/* Gold Rate */}
-                <div style={{ padding: '14px', background: 'rgba(245, 158, 11, 0.06)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: 'var(--radius-md)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--neon-amber)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ padding: '14px', background: 'var(--accent-orange-dim)', border: '1px solid rgba(255, 184, 107, 0.3)', borderRadius: 'var(--radius-md)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-orange)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Coins size={14} /> 22K & 24K Gold ({userCity})
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#f1f5f9', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.45 }}>
                     {marketResult.goldRateContext || 'Precious metals benchmark data active.'}
                   </div>
                 </div>
 
                 {/* RBI Repo Rate */}
-                <div style={{ padding: '14px', background: 'rgba(99, 102, 241, 0.06)', border: '1px solid rgba(99, 102, 241, 0.25)', borderRadius: 'var(--radius-md)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--neon-indigo)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ padding: '14px', background: 'var(--accent-primary-dim)', border: '1px solid rgba(121, 87, 232, 0.28)', borderRadius: 'var(--radius-md)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-primary)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Landmark size={14} /> RBI Policy Repo Rate & Inflation
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#f1f5f9', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.45 }}>
                     {marketResult.rbiRepoRateAndInflation || 'Central bank monetary policy context active.'}
                   </div>
                 </div>
@@ -844,11 +852,11 @@ export function InsightsPage() {
 
               {/* General Framework Guidance */}
               {marketResult.generalFrameworkGuidance && (
-                <div style={{ padding: '14px', background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-md)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--neon-emerald)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ padding: '14px', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-mint)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Lightbulb size={14} /> Allocation Framework Principles (Non-Personalized)
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#f1f5f9', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.45 }}>
                     {marketResult.generalFrameworkGuidance}
                   </div>
                 </div>

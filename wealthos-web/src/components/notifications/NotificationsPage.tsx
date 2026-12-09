@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useData } from '../../hooks/useData';
-import { Bell, CheckCheck, Trash2, X, Sparkles } from 'lucide-react';
-import { Tilt3DCard } from '../shared/Tilt3DCard';
+import { Bell, CheckCheck } from 'lucide-react';
 import { format } from 'date-fns';
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -22,107 +21,115 @@ export function NotificationsPage() {
   const unreadCount = notifications.filter(n => !n.read).length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div>
-            <h1 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.85rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
-              Notification Telemetry
+            <h1 style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.65rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
+              Notifications
             </h1>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-tertiary)', marginTop: 2 }}>
-              Budget thresholds, cloud sync events, and intelligent check-ins
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+              Budget alerts, recurring reminders, and vault activity
             </p>
           </div>
-          {unreadCount > 0 && <span className="neon-dot-badge" style={{ position: 'static' }}>{unreadCount}</span>}
+          {unreadCount > 0 && (
+            <span className="badge badge-rose">{unreadCount} unread</span>
+          )}
         </div>
 
         {unreadCount > 0 && (
-          <button className="btn btn-secondary btn-sm" onClick={markAllNotificationsRead}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={markAllNotificationsRead}>
             <CheckCheck size={14} /> Mark All Read
           </button>
         )}
       </div>
 
       {/* Filter Pills */}
-      <div style={{ display: 'flex', gap: 6, background: 'rgba(255, 255, 255, 0.04)', padding: 4, borderRadius: 'var(--radius-pill)', border: '1px solid var(--glass-border)', width: 'fit-content' }}>
+      <div style={{ display: 'flex', gap: 4, background: 'var(--bg-card)', padding: 4, borderRadius: 'var(--radius-pill)', border: '1px solid var(--border-color)', width: 'fit-content' }}>
         <button
+          type="button"
           onClick={() => setFilter('all')}
-          className={`btn btn-sm ${filter === 'all' ? 'btn-primary' : 'btn-ghost'}`}
-          style={{ borderRadius: 'var(--radius-pill)', fontSize: '0.8rem', padding: '5px 16px' }}
+          className={`btn btn-xs ${filter === 'all' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ borderRadius: 'var(--radius-pill)', border: 'none', padding: '6px 14px' }}
         >
-          All Activity ({notifications.length})
+          All ({notifications.length})
         </button>
         <button
+          type="button"
           onClick={() => setFilter('unread')}
-          className={`btn btn-sm ${filter === 'unread' ? 'btn-primary' : 'btn-ghost'}`}
-          style={{ borderRadius: 'var(--radius-pill)', fontSize: '0.8rem', padding: '5px 16px' }}
+          className={`btn btn-xs ${filter === 'unread' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ borderRadius: 'var(--radius-pill)', border: 'none', padding: '6px 14px' }}
         >
-          Unread Only ({unreadCount})
+          Unread ({unreadCount})
         </button>
       </div>
 
       {/* Notification Stream */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {filtered.map(notif => (
           <div
             key={notif.id}
-            className="cyber-card"
+            className="fintech-card"
             style={{
-              padding: '16px 20px',
+              padding: '15px 18px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              borderLeft: notif.read ? '1px solid var(--glass-border)' : '3px solid var(--neon-cyan)',
-              background: notif.read ? 'rgba(13, 19, 34, 0.6)' : 'rgba(13, 19, 34, 0.9)',
-              borderRadius: 'var(--radius-md)',
-              transition: 'transform 0.15s ease',
+              gap: 14,
+              borderLeft: notif.read ? '1px solid var(--border-color)' : '3px solid var(--accent-primary)',
+              background: notif.read ? 'var(--bg-card)' : 'var(--bg-elevated)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
               <div
                 style={{
                   width: 42,
                   height: 42,
                   borderRadius: 12,
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  fontSize: '1.25rem',
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-subtle)',
+                  fontSize: '1.2rem',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  flexShrink: 0,
                 }}
               >
                 {CATEGORY_ICONS[notif.category] || '🔔'}
               </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#fff' }}>{notif.title}</span>
-                  {!notif.read && <span className="badge badge-cyan">NEW</span>}
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--text-primary)' }}>{notif.title}</span>
+                  {!notif.read && <span className="badge badge-purple">NEW</span>}
                 </div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>{notif.message}</div>
+                <div style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', marginTop: 3 }}>{notif.message}</div>
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: 4 }}>
-                  {format(new Date(notif.created_at), 'MMM d, h:mm a')}
+                  {format(new Date(notif.created_at), 'MMM d, yyyy · h:mm a')}
                 </div>
               </div>
             </div>
 
             {!notif.read && (
               <button
-                className="btn btn-ghost btn-sm"
+                type="button"
+                className="btn btn-secondary btn-xs"
                 onClick={() => markNotificationRead(notif.id)}
-                title="Mark as read"
+                style={{ flexShrink: 0 }}
               >
-                Dismiss
+                Mark Read
               </button>
             )}
           </div>
         ))}
 
         {filtered.length === 0 && (
-          <div className="cyber-card" style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)' }}>
-            <Bell size={32} style={{ margin: '0 auto 12px auto', opacity: 0.4 }} />
-            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.1rem', fontWeight: 700 }}>All Caught Up</div>
-            <p style={{ fontSize: '0.82rem', marginTop: 4 }}>No notifications pending in your inbox.</p>
+          <div className="fintech-card" style={{ textAlign: 'center', padding: '56px 20px', color: 'var(--text-tertiary)' }}>
+            <Bell size={32} style={{ margin: '0 auto 12px auto', color: 'var(--accent-primary)', opacity: 0.55 }} />
+            <div style={{ fontFamily: 'var(--font-outfit)', fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              All Caught Up
+            </div>
+            <p style={{ fontSize: '0.84rem', marginTop: 4 }}>No notifications pending in your inbox.</p>
           </div>
         )}
       </div>

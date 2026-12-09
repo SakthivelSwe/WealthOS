@@ -1,19 +1,43 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { DataProvider } from './hooks/useData';
 import { LoginPage } from './components/auth/LoginPage';
-import { Dashboard } from './components/dashboard/Dashboard';
-import { AccountsPage } from './components/accounts/AccountsPage';
-import { LedgerPage } from './components/ledger/LedgerPage';
-import { InsightsPage } from './components/insights/InsightsPage';
-import { PlansPage } from './components/plans/PlansPage';
-import { NotificationsPage } from './components/notifications/NotificationsPage';
-import { SettingsPage } from './components/settings/SettingsPage';
-import { FloatingNav } from './components/shared/FloatingNav';
+import { AppShell } from './components/shared/AppShell';
 import { Canvas3DBackground } from './components/shared/Canvas3DBackground';
 import { NewTransactionModal } from './components/shared/NewTransactionModal';
 import { Search } from 'lucide-react';
+
+// Lazy-load main route screens for smaller initial JS bundle and crisp transitions
+const Dashboard = lazy(() => import('./components/dashboard/Dashboard').then(m => ({ default: m.Dashboard })));
+const AccountsPage = lazy(() => import('./components/accounts/AccountsPage').then(m => ({ default: m.AccountsPage })));
+const LedgerPage = lazy(() => import('./components/ledger/LedgerPage').then(m => ({ default: m.LedgerPage })));
+const InsightsPage = lazy(() => import('./components/insights/InsightsPage').then(m => ({ default: m.InsightsPage })));
+const PlansPage = lazy(() => import('./components/plans/PlansPage').then(m => ({ default: m.PlansPage })));
+const NotificationsPage = lazy(() => import('./components/notifications/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
+const SettingsPage = lazy(() => import('./components/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
+
+// ===== ROUTE SKELETON =====
+function RouteSkeleton() {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="bento-grid">
+        <div className="col-span-5">
+          <div className="skeleton-shimmer" style={{ height: 244 }} />
+        </div>
+        <div className="col-span-7">
+          <div className="metric-grid-2">
+            <div className="skeleton-shimmer" style={{ height: 114 }} />
+            <div className="skeleton-shimmer" style={{ height: 114 }} />
+            <div className="skeleton-shimmer" style={{ height: 114 }} />
+            <div className="skeleton-shimmer" style={{ height: 114 }} />
+          </div>
+        </div>
+      </div>
+      <div className="skeleton-shimmer" style={{ height: 260 }} />
+    </div>
+  );
+}
 
 // ===== COMMAND PALETTE =====
 function CommandPalette({ onClose }: { onClose: () => void }) {
@@ -21,27 +45,26 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const commands = [
-    { label: 'Dashboard', path: '/', shortcut: 'G D' },
-    { label: 'Bank Accounts & Cards', path: '/accounts', shortcut: 'G A' },
-    { label: 'Transactions History', path: '/ledger', shortcut: 'G L' },
-    { label: 'Spending & Savings Insights', path: '/insights', shortcut: 'G I' },
-    { label: 'Plans, Goals & Loans', path: '/plans', shortcut: 'G P' },
-    { label: 'Settings', path: '/settings', shortcut: 'G S' },
-    { label: 'Notifications', path: '/notifications', shortcut: '' },
+    { label: 'Dashboard Overview', path: '/', shortcut: 'G D' },
+    { label: 'Transactions & Ledger', path: '/ledger', shortcut: 'G L' },
+    { label: 'Accounts & Wallets', path: '/accounts', shortcut: 'G A' },
+    { label: 'Plans, Budgets & Goals', path: '/plans', shortcut: 'G P' },
+    { label: 'Insights & AI Coach', path: '/insights', shortcut: 'G I' },
+    { label: 'Notifications', path: '/notifications', shortcut: 'G N' },
+    { label: 'Settings & Encrypted Backup', path: '/settings', shortcut: 'G S' },
   ].filter(c => !query || c.label.toLowerCase().includes(query.toLowerCase()));
 
   return (
     <div className="command-palette-overlay" onClick={onClose}>
-      <div className="command-palette" onClick={e => e.stopPropagation()}>
+      <div className="command-palette" role="dialog" aria-modal="true" aria-label="Quick navigation" onClick={e => e.stopPropagation()}>
         <div style={{ position: 'relative' }}>
-          <Search size={18} style={{ position: 'absolute', left: 20, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
+          <Search size={18} style={{ position: 'absolute', left: 18, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
           <input
             className="command-input"
-            placeholder="Type a command or jump to workspace..."
+            placeholder="Jump to screen..."
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => { setQuery(e.target.value); setSelected(0); }}
             autoFocus
-            style={{ paddingLeft: 48 }}
             onKeyDown={e => {
               if (e.key === 'ArrowDown') setSelected(s => Math.min(s + 1, commands.length - 1));
               if (e.key === 'ArrowUp') setSelected(s => Math.max(s - 1, 0));
@@ -61,8 +84,8 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
               onClick={() => { navigate(cmd.path); onClose(); }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Search size={14} style={{ color: 'var(--neon-cyan)' }} />
-                <span>{cmd.label}</span>
+                <Search size={14} style={{ color: 'var(--accent-primary)' }} />
+                <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{cmd.label}</span>
               </div>
               {cmd.shortcut && <span className="hud-kbd">{cmd.shortcut}</span>}
             </div>
@@ -82,25 +105,28 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
 function LoadingScreen() {
   return (
     <div className="loading-screen">
-      <div style={{
-        width: 64,
-        height: 64,
-        background: 'linear-gradient(135deg, var(--neon-cyan) 0%, var(--neon-indigo) 100%)',
-        borderRadius: 18,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: '1.8rem',
-        fontWeight: 900,
-        color: 'white',
-        marginBottom: 20,
-        boxShadow: '0 0 30px var(--neon-cyan-glow)',
-      }}>
+      <div
+        style={{
+          width: 60,
+          height: 60,
+          background: 'linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%)',
+          borderRadius: 18,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '1.7rem',
+          fontWeight: 800,
+          fontFamily: 'var(--font-outfit)',
+          color: '#FFFFFF',
+          marginBottom: 18,
+          boxShadow: '0 10px 28px var(--accent-primary-dim)',
+        }}
+      >
         W
       </div>
       <div className="spinner" />
-      <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: 14, fontFamily: 'var(--font-outfit)', letterSpacing: '0.04em' }}>
-        INITIALIZING NEURAL VAULT...
+      <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: 14, fontFamily: 'var(--font-outfit)', fontWeight: 600 }}>
+        Loading your WealthOS workspace...
       </p>
     </div>
   );
@@ -112,13 +138,11 @@ function ProtectedLayout() {
   const [showCommand, setShowCommand] = useState(false);
   const [showNewTxn, setShowNewTxn] = useState(false);
 
-  // Apply saved theme
   useEffect(() => {
     const savedTheme = localStorage.getItem('wealthos_theme') || 'dark';
     document.documentElement.setAttribute('data-theme', savedTheme);
   }, []);
 
-  // Global keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -139,18 +163,12 @@ function ProtectedLayout() {
 
   return (
     <DataProvider>
-      <div className="app-viewport">
-        {/* Living 3D Aurora Canvas Background */}
-        <Canvas3DBackground />
-
-        {/* Dynamic Floating Glass Island Navigation */}
-        <FloatingNav
-          onOpenCommand={() => setShowCommand(true)}
-          onOpenNewTxn={() => setShowNewTxn(true)}
-        />
-
-        {/* Main Spatial Application Canvas */}
-        <main className="app-main-canvas">
+      <Canvas3DBackground />
+      <AppShell
+        onOpenCommand={() => setShowCommand(true)}
+        onOpenNewTxn={() => setShowNewTxn(true)}
+      >
+        <Suspense fallback={<RouteSkeleton />}>
           <Routes>
             <Route path="/" element={<Dashboard onOpenNewTxn={() => setShowNewTxn(true)} />} />
             <Route path="/accounts" element={<AccountsPage />} />
@@ -164,11 +182,11 @@ function ProtectedLayout() {
             <Route path="/config" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </main>
+        </Suspense>
+      </AppShell>
 
-        {showCommand && <CommandPalette onClose={() => setShowCommand(false)} />}
-        {showNewTxn && <NewTransactionModal onClose={() => setShowNewTxn(false)} />}
-      </div>
+      {showCommand && <CommandPalette onClose={() => setShowCommand(false)} />}
+      {showNewTxn && <NewTransactionModal onClose={() => setShowNewTxn(false)} />}
     </DataProvider>
   );
 }
@@ -176,6 +194,10 @@ function ProtectedLayout() {
 // ===== PUBLIC LAYOUT =====
 function PublicLayout() {
   const { user, loading, isPasswordRecovery } = useAuth();
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('wealthos_theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  }, []);
   if (loading) return <LoadingScreen />;
   if (user && !isPasswordRecovery) return <Navigate to="/" replace />;
   return (
