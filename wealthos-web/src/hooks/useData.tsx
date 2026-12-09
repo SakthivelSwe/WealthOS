@@ -519,7 +519,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   // CRUD operations
   const addAccount = useCallback(async (account: Omit<Account, 'user_id'>) => {
-    const newAccount: Account = { ...account, user_id: userId };
+    const { current_balance_minor: _derivedBalance, ...dbAccountFields } = account as any;
+    const newAccount: Account = { ...dbAccountFields, user_id: userId };
     setAccounts(prev => {
       const updated = [...prev, newAccount];
       setLocal('accounts', updated);
@@ -537,14 +538,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [userId, isDemo, setLocal]);
 
   const updateAccount = useCallback(async (id: string, updates: Partial<Account>) => {
+    const { current_balance_minor: _derivedBalance, ...dbUpdates } = updates as any;
     setAccounts(prev => {
-      const updated = prev.map(a => a.id === id ? { ...a, ...updates, updated_at: Date.now() } : a);
+      const updated = prev.map(a => a.id === id ? { ...a, ...dbUpdates, updated_at: Date.now() } : a);
       setLocal('accounts', updated);
       return updated;
     });
     if (isDemo || !isSupabaseConfigured) return;
     try {
-      const { error } = await supabase.from('user_accounts').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
+      const { error } = await supabase.from('user_accounts').update({ ...dbUpdates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (error) {
         console.warn('Supabase update account failed:', error.message);
       }
@@ -823,8 +825,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     });
 
     try {
-      if (userId && !isDemo) {
-        await supabase.from('user_categories').update({ budget_limit_minor: limitMinor }).eq('id', categoryId).eq('user_id', userId);
+      if (userId && !isDemo && isSupabaseConfigured) {
+        const { error } = await supabase.from('user_categories').update({ budget_limit_minor: limitMinor }).eq('id', categoryId).eq('user_id', userId);
+        if (error) {
+          console.warn('Category budget cloud update skipped (local cache updated):', error.message);
+        }
       }
     } catch (e) {
       console.warn('Category budget stored in local storage:', e);

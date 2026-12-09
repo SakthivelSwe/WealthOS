@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const hasAuthCallback =
       typeof window !== 'undefined' &&
-      /access_token=|code=|type=recovery|type=magiclink|error_description=/.test(window.location.href);
+      /access_token=|code=|type=recovery|type=signup|type=magiclink|error_description=/.test(window.location.href);
 
     if (hasAuthCallback) {
       localStorage.removeItem(DEMO_SESSION_KEY);
@@ -296,13 +296,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return `Unable to reach cloud auth server (${SUPABASE_HOST_LABEL}). The Supabase project may be paused or deleted — restore it in your Supabase Dashboard, configure another Supabase project below, or explore via Instant Demo Mode.`;
     }
     if (lower.includes('invalid login credentials')) {
-      return 'Invalid email or password. If you created your account via Email OTP (or on Android) without setting a password, use the "Email OTP" tab or click "Forgot / Set Password?" below.';
+      return 'Invalid email or password. If you haven’t created an account yet, switch to Sign Up. If you already registered, check your inbox for the verification link or click "Forgot / Reset Password?".';
     }
     if (lower.includes('email not confirmed')) {
-      return 'Your email address is not verified yet. Please check your inbox for the verification link or sign in using the "Email OTP" tab.';
+      return 'Your email address is not verified yet. Please click the confirmation link sent to your inbox, then sign in.';
     }
     if (lower.includes('user already registered')) {
-      return 'An account with this email already exists. Use "Sign In with Password", switch to "Email OTP", or click "Forgot / Set Password?".';
+      return 'An account with this email already exists. Switch to Sign In or click "Forgot / Reset Password?".';
     }
     return rawMessage || fallback;
   }, []);

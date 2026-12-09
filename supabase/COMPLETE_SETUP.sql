@@ -146,6 +146,7 @@ create table if not exists public.user_categories (
   need_want text check (need_want in ('NEED','WANT','SAVING') or need_want is null),
   icon text not null default 'default',
   color bigint not null default 0,
+  budget_limit_minor bigint,
   archived boolean not null default false,
   sort_order integer not null default 0,
   primary key (id, user_id)

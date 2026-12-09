@@ -8,8 +8,16 @@ import {
   clearRuntimeSupabaseConfig,
 } from '../../lib/supabase';
 import {
-  Mail, Lock, Eye, EyeOff, Loader2, Sparkles, KeyRound,
-  CheckCircle2, UserPlus, Server, ShieldCheck
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  Loader2,
+  Sparkles,
+  KeyRound,
+  CheckCircle2,
+  UserPlus,
+  Server,
 } from 'lucide-react';
 
 export function LoginPage() {
@@ -17,17 +25,13 @@ export function LoginPage() {
     isPasswordRecovery,
     signInWithPassword,
     signUpWithPassword,
-    signInWithOtp,
-    verifyOtp,
     sendPasswordReset,
     updatePassword,
     loginAsDemo,
   } = useAuth();
-  const [authTab, setAuthTab] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
+  const [confirmSignUpPassword, setConfirmSignUpPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -55,6 +59,13 @@ export function LoginPage() {
     window.location.reload();
   };
 
+  const switchMode = (signUp: boolean) => {
+    setIsSignUp(signUp);
+    setError('');
+    setInfoMsg('');
+    setConfirmSignUpPassword('');
+  };
+
   const handlePasswordAuth = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setError('');
@@ -69,9 +80,15 @@ export function LoginPage() {
       setError('Please enter your password');
       return;
     }
-    if (isSignUp && password.length < 6) {
-      setError('Password must be at least 6 characters');
-      return;
+    if (isSignUp) {
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters');
+        return;
+      }
+      if (confirmSignUpPassword && password !== confirmSignUpPassword) {
+        setError('Passwords do not match');
+        return;
+      }
     }
 
     setLoading(true);
@@ -83,7 +100,11 @@ export function LoginPage() {
       } else if (result.hasSession) {
         setInfoMsg('Account created successfully! Welcome to WealthOS.');
       } else {
-        setInfoMsg('Account created! Check your email inbox to confirm, or sign in via the Email OTP tab.');
+        setInfoMsg(
+          `Account created! Please check ${cleanEmail} for the verification link (including spam), then sign in.`
+        );
+        setIsSignUp(false);
+        setConfirmSignUpPassword('');
       }
     } else {
       const result = await signInWithPassword(cleanEmail, password);
@@ -94,54 +115,12 @@ export function LoginPage() {
     }
   };
 
-  const handleSendOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setError('');
-    setInfoMsg('');
-
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      setError('Please enter a valid email address');
-      return;
-    }
-
-    setLoading(true);
-    const result = await signInWithOtp(cleanEmail, true);
-    setLoading(false);
-    if (result.error) {
-      setError(result.error.message);
-    } else {
-      setOtpSent(true);
-      setInfoMsg(`Verification code & magic link sent to ${cleanEmail}. Check your inbox (and spam folder).`);
-    }
-  };
-
-  const handleVerifyOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setError('');
-    setInfoMsg('');
-
-    const cleanEmail = email.trim();
-    const cleanCode = otpCode.trim();
-    if (cleanCode.length < 6) {
-      setError('Please enter the 6-digit verification code from your email.');
-      return;
-    }
-
-    setLoading(true);
-    const result = await verifyOtp(cleanEmail, cleanCode, true);
-    setLoading(false);
-    if (result.error) {
-      setError(result.error.message);
-    }
-  };
-
   const handleForgotPassword = async () => {
     setError('');
     setInfoMsg('');
     const cleanEmail = email.trim();
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setError('Enter your email address above first, then click "Forgot / Set Password?".');
+      setError('Enter your email address above first, then click "Forgot / Reset Password?".');
       return;
     }
     setLoading(true);
@@ -150,7 +129,9 @@ export function LoginPage() {
     if (result.error) {
       setError(result.error.message);
     } else {
-      setInfoMsg(`Password setup/reset link sent to ${cleanEmail}. Click the link in your email to set a new password.`);
+      setInfoMsg(
+        `Password reset link sent to ${cleanEmail}. Open that link in your email to set a new password.`
+      );
     }
   };
 
@@ -287,87 +268,85 @@ export function LoginPage() {
               </div>
             )}
             <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginBottom: 12 }}>
-              {loading ? <Loader2 size={18} className="spinner" /> : <><KeyRound size={16} /> Save Password &amp; Continue</>}
+              {loading ? <Loader2 size={18} className="spinner" /> : <><KeyRound size={16} /> Save Password &amp; Sign In</>}
             </button>
           </form>
         ) : (
-        <form onSubmit={authTab === 'password' ? handlePasswordAuth : otpSent ? handleVerifyOtp : handleSendOtp}>
-          {/* Auth Method Tabs (Password vs Email OTP parity with Android) */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 6,
-              padding: 4,
-              background: 'rgba(255,255,255,0.04)',
-              borderRadius: 10,
-              border: '1px solid var(--border-subtle)',
-              marginBottom: 18,
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => { setAuthTab('password'); setError(''); setInfoMsg(''); }}
+          <form onSubmit={handlePasswordAuth}>
+            {/* Sign In / Sign Up Switcher */}
+            <div
               style={{
-                padding: '8px 10px',
-                borderRadius: 8,
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                background: authTab === 'password' ? 'rgba(16, 185, 129, 0.18)' : 'transparent',
-                color: authTab === 'password' ? '#fff' : 'var(--text-tertiary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
                 gap: 6,
+                padding: 4,
+                background: 'rgba(255,255,255,0.04)',
+                borderRadius: 10,
+                border: '1px solid var(--border-subtle)',
+                marginBottom: 18,
               }}
             >
-              <KeyRound size={14} /> Password
-            </button>
-            <button
-              type="button"
-              onClick={() => { setAuthTab('otp'); setError(''); setInfoMsg(''); }}
-              style={{
-                padding: '8px 10px',
-                borderRadius: 8,
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                background: authTab === 'otp' ? 'rgba(16, 185, 129, 0.18)' : 'transparent',
-                color: authTab === 'otp' ? '#fff' : 'var(--text-tertiary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-              }}
-            >
-              <ShieldCheck size={14} /> Email OTP
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => switchMode(false)}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  background: !isSignUp ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
+                  color: !isSignUp ? '#fff' : 'var(--text-tertiary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <KeyRound size={14} /> Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode(true)}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  background: isSignUp ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
+                  color: isSignUp ? '#fff' : 'var(--text-tertiary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <UserPlus size={14} /> Sign Up
+              </button>
+            </div>
 
-          <div className="form-group" style={{ marginBottom: 16 }}>
-            <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Mail size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Email Address
-            </label>
-            <input
-              type="email"
-              placeholder="your.email@example.com"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              autoFocus
-              disabled={authTab === 'otp' && otpSent}
-              style={{
-                width: '100%',
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.95rem',
-              }}
-            />
-          </div>
+            <div className="form-group" style={{ marginBottom: 16 }}>
+              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Mail size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Email Address
+              </label>
+              <input
+                type="email"
+                placeholder="your.email@example.com"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                autoFocus
+                style={{
+                  width: '100%',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '0.95rem',
+                }}
+              />
+            </div>
 
-          {authTab === 'password' ? (
-            <div className="form-group" style={{ marginBottom: 20 }}>
+            <div className="form-group" style={{ marginBottom: isSignUp ? 14 : 20 }}>
               <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Lock size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Password
@@ -391,7 +370,7 @@ export function LoginPage() {
               </label>
               <input
                 type={showPassword ? 'text' : 'password'}
-                placeholder={isSignUp ? 'Choose a password (min 6 chars)' : 'Enter your password'}
+                placeholder={isSignUp ? 'Create password (min 6 chars)' : 'Enter your password'}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 style={{
@@ -401,165 +380,122 @@ export function LoginPage() {
                 }}
               />
             </div>
-          ) : otpSent ? (
-            <div className="form-group" style={{ marginBottom: 20 }}>
-              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ShieldCheck size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> 6-Digit Email Code
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="Enter 6-digit code from email"
-                value={otpCode}
-                onChange={e => setOtpCode(e.target.value)}
-                autoFocus
-                style={{
-                  width: '100%',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '1.05rem',
-                  letterSpacing: '0.15em',
-                }}
-              />
-            </div>
-          ) : null}
 
-          {error && (
-            <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(244, 63, 94, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(244, 63, 94, 0.3)' }}>
-              {error}
-            </div>
-          )}
+            {isSignUp && (
+              <div className="form-group" style={{ marginBottom: 20 }}>
+                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Lock size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Confirm Password
+                </label>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Re-enter password"
+                  value={confirmSignUpPassword}
+                  onChange={e => setConfirmSignUpPassword(e.target.value)}
+                  style={{
+                    width: '100%',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.95rem',
+                  }}
+                />
+              </div>
+            )}
 
-          {infoMsg && (
-            <div style={{ color: 'var(--semantic-income, #10b981)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(16, 185, 129, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-              {infoMsg}
-            </div>
-          )}
+            {error && (
+              <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(244, 63, 94, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(244, 63, 94, 0.3)' }}>
+                {error}
+              </div>
+            )}
 
-          {authTab === 'password' ? (
-            <>
+            {infoMsg && (
+              <div style={{ color: 'var(--semantic-income, #10b981)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(16, 185, 129, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                {infoMsg}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg"
+              disabled={loading}
+              style={{ width: '100%', marginBottom: 12 }}
+            >
+              {loading ? (
+                <Loader2 size={18} className="spinner" />
+              ) : isSignUp ? (
+                <><UserPlus size={16} /> Create Account</>
+              ) : (
+                <><KeyRound size={16} /> Sign In</>
+              )}
+            </button>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
               <button
-                type="submit"
-                className="btn btn-primary btn-lg"
-                disabled={loading}
-                style={{ width: '100%', marginBottom: 12 }}
+                type="button"
+                onClick={() => switchMode(!isSignUp)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--accent-forest, #10b981)',
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
               >
-                {loading ? (
-                  <Loader2 size={18} className="spinner" />
-                ) : isSignUp ? (
-                  <><UserPlus size={16} /> Create Account &amp; Sign In</>
-                ) : (
-                  <><KeyRound size={16} /> Sign In with Password</>
-                )}
+                {isSignUp ? 'Already have an account? Sign In' : 'Need an account? Sign Up'}
               </button>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
+              {!isSignUp && (
                 <button
                   type="button"
-                  onClick={() => { setIsSignUp(!isSignUp); setError(''); setInfoMsg(''); }}
+                  onClick={handleForgotPassword}
+                  disabled={loading}
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: 'var(--accent-forest, #10b981)',
+                    color: 'var(--text-secondary)',
                     fontSize: '0.78rem',
                     cursor: 'pointer',
                     padding: 0,
                   }}
                 >
-                  {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Create one"}
+                  Forgot / Reset Password?
                 </button>
-                {!isSignUp && (
-                  <button
-                    type="button"
-                    onClick={handleForgotPassword}
-                    disabled={loading}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--text-secondary)',
-                      fontSize: '0.78rem',
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
-                  >
-                    Forgot / Set Password?
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <button
-                type="submit"
-                className="btn btn-primary btn-lg"
-                disabled={loading}
-                style={{ width: '100%', marginBottom: 12 }}
-              >
-                {loading ? (
-                  <Loader2 size={18} className="spinner" />
-                ) : otpSent ? (
-                  <><ShieldCheck size={16} /> Verify Code &amp; Sign In</>
-                ) : (
-                  <><Mail size={16} /> Send Email OTP / Magic Link</>
-                )}
-              </button>
-
-              {otpSent && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
-                  <button
-                    type="button"
-                    onClick={() => handleSendOtp()}
-                    disabled={loading}
-                    style={{ background: 'none', border: 'none', color: 'var(--accent-forest, #10b981)', fontSize: '0.78rem', cursor: 'pointer', padding: 0 }}
-                  >
-                    Resend code
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setOtpSent(false); setOtpCode(''); setError(''); setInfoMsg(''); }}
-                    style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.78rem', cursor: 'pointer', padding: 0 }}
-                  >
-                    Change email
-                  </button>
-                </div>
               )}
-            </>
-          )}
+            </div>
 
-          {/* Seamless Android Hint */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '10px 12px',
-              background: 'rgba(16, 185, 129, 0.06)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid rgba(16, 185, 129, 0.2)',
-              marginBottom: 20,
-            }}
-          >
-            <CheckCircle2 size={16} style={{ color: 'var(--accent-forest, #10b981)', flexShrink: 0 }} />
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-              <strong>Perfect Android Sync</strong>: Signed up on Android? Use the <strong>Email OTP</strong> tab with the same email (or set a password via Forgot / Set Password) to sync!
-            </span>
-          </div>
+            {/* Seamless Cloud & Android Hint */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 12px',
+                background: 'rgba(16, 185, 129, 0.06)',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid rgba(16, 185, 129, 0.2)',
+                marginBottom: 20,
+              }}
+            >
+              <CheckCircle2 size={16} style={{ color: 'var(--accent-forest, #10b981)', flexShrink: 0 }} />
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                <strong>Cloud Ledger Sync</strong>: Your accounts, transactions, plans, and budgets sync automatically across sessions.
+              </span>
+            </div>
 
-          <div style={{ position: 'relative', margin: '16px 0', textAlign: 'center' }}>
-            <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'var(--border-subtle)' }} />
-            <span style={{ position: 'relative', background: 'var(--bg-secondary, #131922)', padding: '0 12px', fontSize: '0.72rem', color: 'var(--text-tertiary)', letterSpacing: '0.08em' }}>
-              OR EXPLORE INSTANTLY
-            </span>
-          </div>
+            <div style={{ position: 'relative', margin: '16px 0', textAlign: 'center' }}>
+              <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'var(--border-subtle)' }} />
+              <span style={{ position: 'relative', background: 'var(--bg-secondary, #131922)', padding: '0 12px', fontSize: '0.72rem', color: 'var(--text-tertiary)', letterSpacing: '0.08em' }}>
+                OR EXPLORE INSTANTLY
+              </span>
+            </div>
 
-          <button
-            type="button"
-            className="btn btn-secondary btn-lg"
-            onClick={loginAsDemo}
-            style={{ width: '100%', marginBottom: 16, borderColor: 'var(--border-default)', color: '#f1f5f9' }}
-          >
-            <Sparkles size={16} style={{ color: 'var(--accent-forest, #10b981)' }} /> Launch Instant Demo Mode
-          </button>
-        </form>
+            <button
+              type="button"
+              className="btn btn-secondary btn-lg"
+              onClick={loginAsDemo}
+              style={{ width: '100%', marginBottom: 16, borderColor: 'var(--border-default)', color: '#f1f5f9' }}
+            >
+              <Sparkles size={16} style={{ color: 'var(--accent-forest, #10b981)' }} /> Launch Instant Demo Mode
+            </button>
+          </form>
         )}
 
         {/* Cloud Server Endpoint Diagnostics & Optional Override */}
