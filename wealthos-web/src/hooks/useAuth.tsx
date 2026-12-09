@@ -8,10 +8,13 @@ interface AuthContextType {
   loading: boolean;
   isDemo: boolean;
   isDemoFallback: boolean;
+  isPasswordRecovery: boolean;
   signInWithOtp: (target: string, isEmail?: boolean) => Promise<{ error: Error | null; isDemoFallback?: boolean }>;
   verifyOtp: (target: string, token: string, isEmail?: boolean) => Promise<{ error: Error | null }>;
   signInWithPassword: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUpWithPassword: (email: string, password: string) => Promise<{ error: Error | null; user?: User | null; hasSession?: boolean }>;
+  sendPasswordReset: (email: string) => Promise<{ error: Error | null }>;
+  updatePassword: (newPassword: string) => Promise<{ error: Error | null }>;
   loginAsDemo: () => void;
   signOut: () => Promise<void>;
   deleteAllUserData: () => Promise<{ error: Error | null }>;
@@ -26,6 +29,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [demoPendingPhone, setDemoPendingPhone] = useState<string | null>(null);
   const [isDemoFallback, setIsDemoFallback] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery'))
+  );
 
   const isDemo = Boolean(
     session?.user?.id === '00000000-0000-4000-8000-000000000001' ||
@@ -35,8 +42,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    // 1. Check local demo session first
-    const savedDemo = localStorage.getItem(DEMO_SESSION_KEY);
+    const hasAuthCallback =
+      typeof window !== 'undefined' &&
+      /access_token=|code=|type=recovery|type=magiclink|error_description=/.test(window.location.href);
+
+    if (hasAuthCallback) {
+      localStorage.removeItem(DEMO_SESSION_KEY);
+    }
+
+    // 1. Check local demo session first (unless returning from a Supabase email/magic/recovery link)
+    const savedDemo = !hasAuthCallback ? localStorage.getItem(DEMO_SESSION_KEY) : null;
     if (savedDemo) {
       try {
         const parsed = JSON.parse(savedDemo);
@@ -93,12 +108,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
         if (!mounted) return;
+        if (_event === 'PASSWORD_RECOVERY') {
+          setIsPasswordRecovery(true);
+        }
         if (session) {
           if (session.user?.email) {
             localStorage.removeItem(DEMO_SESSION_KEY);
           }
           setSession(session);
         } else if (_event === 'SIGNED_OUT') {
+          setIsPasswordRecovery(false);
           setSession(null);
         }
       });
@@ -186,7 +205,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const payload: any = isEmail
           ? { email: target, token, type: 'email' }
           : { phone: target, token, type: 'sms' };
-        const { data, error } = await supabase.auth.verifyOtp(payload);
+        let { data, error } = await supabase.auth.verifyOtp(payload);
+        if (error && isEmail) {
+          const fallback = await supabase.auth.verifyOtp({ email: target, token, type: 'magiclink' });
+          if (!fallback.error && fallback.data?.session) {
+            data = fallback.data;
+            error = null;
+          }
+        }
         if (!error && data?.session) {
           localStorage.removeItem(DEMO_SESSION_KEY);
           setSession(data.session);
@@ -269,6 +295,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('abort') || errorName === 'AbortError') {
       return `Unable to reach cloud auth server (${SUPABASE_HOST_LABEL}). The Supabase project may be paused or deleted — restore it in your Supabase Dashboard, configure another Supabase project below, or explore via Instant Demo Mode.`;
     }
+    if (lower.includes('invalid login credentials')) {
+      return 'Invalid email or password. If you created your account via Email OTP (or on Android) without setting a password, use the "Email OTP" tab or click "Forgot / Set Password?" below.';
+    }
+    if (lower.includes('email not confirmed')) {
+      return 'Your email address is not verified yet. Please check your inbox for the verification link or sign in using the "Email OTP" tab.';
+    }
+    if (lower.includes('user already registered')) {
+      return 'An account with this email already exists. Use "Sign In with Password", switch to "Email OTP", or click "Forgot / Set Password?".';
+    }
     return rawMessage || fallback;
   }, []);
 
@@ -329,6 +364,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: null, user: data?.user ?? null, hasSession: Boolean(data?.session) };
     } catch (err: any) {
       return { error: new Error(formatAuthError(err?.message, err?.name, 'Failed to create account. Please try again.')) };
+    }
+  }, [formatAuthError]);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    try {
+      const cleanEmail = email.trim();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        return { error: new Error('Please enter your email address first.') };
+      }
+      if (!isSupabaseConfigured) {
+        return { error: new Error('Cloud authentication is not configured in this environment. Configure a Supabase project below or use Instant Demo Mode.') };
+      }
+      const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+      if (error) {
+        return { error: new Error(formatAuthError(error.message, error.name)) };
+      }
+      return { error: null };
+    } catch (err: any) {
+      return { error: new Error(formatAuthError(err?.message, err?.name, 'Failed to send password reset email.')) };
+    }
+  }, [formatAuthError]);
+
+  const updatePassword = useCallback(async (newPassword: string) => {
+    try {
+      if (!newPassword || newPassword.length < 6) {
+        return { error: new Error('Password must be at least 6 characters.') };
+      }
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { error: new Error(formatAuthError(error.message, error.name)) };
+      }
+      setIsPasswordRecovery(false);
+      if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      return { error: null };
+    } catch (err: any) {
+      return { error: new Error(formatAuthError(err?.message, err?.name, 'Failed to update password.')) };
     }
   }, [formatAuthError]);
 
@@ -464,10 +538,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       isDemo,
       isDemoFallback,
+      isPasswordRecovery,
       signInWithOtp,
       verifyOtp,
       signInWithPassword,
       signUpWithPassword,
+      sendPasswordReset,
+      updatePassword,
       loginAsDemo,
       signOut,
       deleteAllUserData,

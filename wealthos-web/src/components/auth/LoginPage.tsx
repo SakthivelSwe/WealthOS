@@ -7,12 +7,29 @@ import {
   setRuntimeSupabaseConfig,
   clearRuntimeSupabaseConfig,
 } from '../../lib/supabase';
-import { Mail, Lock, Eye, EyeOff, Loader2, Sparkles, KeyRound, CheckCircle2, UserPlus, Server } from 'lucide-react';
+import {
+  Mail, Lock, Eye, EyeOff, Loader2, Sparkles, KeyRound,
+  CheckCircle2, UserPlus, Server, ShieldCheck
+} from 'lucide-react';
 
 export function LoginPage() {
-  const { signInWithPassword, signUpWithPassword, loginAsDemo } = useAuth();
+  const {
+    isPasswordRecovery,
+    signInWithPassword,
+    signUpWithPassword,
+    signInWithOtp,
+    verifyOtp,
+    sendPasswordReset,
+    updatePassword,
+    loginAsDemo,
+  } = useAuth();
+  const [authTab, setAuthTab] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +83,7 @@ export function LoginPage() {
       } else if (result.hasSession) {
         setInfoMsg('Account created successfully! Welcome to WealthOS.');
       } else {
-        setInfoMsg('Account created! Please check your email inbox to verify your address, then sign in.');
+        setInfoMsg('Account created! Check your email inbox to confirm, or sign in via the Email OTP tab.');
       }
     } else {
       const result = await signInWithPassword(cleanEmail, password);
@@ -74,6 +91,86 @@ export function LoginPage() {
       if (result.error) {
         setError(result.error.message);
       }
+    }
+  };
+
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError('');
+    setInfoMsg('');
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Please enter a valid email address');
+      return;
+    }
+
+    setLoading(true);
+    const result = await signInWithOtp(cleanEmail, true);
+    setLoading(false);
+    if (result.error) {
+      setError(result.error.message);
+    } else {
+      setOtpSent(true);
+      setInfoMsg(`Verification code & magic link sent to ${cleanEmail}. Check your inbox (and spam folder).`);
+    }
+  };
+
+  const handleVerifyOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError('');
+    setInfoMsg('');
+
+    const cleanEmail = email.trim();
+    const cleanCode = otpCode.trim();
+    if (cleanCode.length < 6) {
+      setError('Please enter the 6-digit verification code from your email.');
+      return;
+    }
+
+    setLoading(true);
+    const result = await verifyOtp(cleanEmail, cleanCode, true);
+    setLoading(false);
+    if (result.error) {
+      setError(result.error.message);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setError('');
+    setInfoMsg('');
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Enter your email address above first, then click "Forgot / Set Password?".');
+      return;
+    }
+    setLoading(true);
+    const result = await sendPasswordReset(cleanEmail);
+    setLoading(false);
+    if (result.error) {
+      setError(result.error.message);
+    } else {
+      setInfoMsg(`Password setup/reset link sent to ${cleanEmail}. Click the link in your email to set a new password.`);
+    }
+  };
+
+  const handleCompleteRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setInfoMsg('');
+    if (newPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    const result = await updatePassword(newPassword);
+    setLoading(false);
+    if (result.error) {
+      setError(result.error.message);
     }
   };
 
@@ -158,7 +255,98 @@ export function LoginPage() {
           </p>
         </div>
 
-        <form onSubmit={handlePasswordAuth}>
+        {isPasswordRecovery ? (
+          <form onSubmit={handleCompleteRecovery}>
+            <div style={{ marginBottom: 16, textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              Set a new password for your WealthOS cloud account
+            </div>
+            <div className="form-group" style={{ marginBottom: 14 }}>
+              <label className="form-label">New Password</label>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Min 6 characters"
+                value={newPassword}
+                onChange={e => setNewPassword(e.target.value)}
+                autoFocus
+                style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.95rem' }}
+              />
+            </div>
+            <div className="form-group" style={{ marginBottom: 18 }}>
+              <label className="form-label">Confirm Password</label>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Re-enter password"
+                value={confirmPassword}
+                onChange={e => setConfirmPassword(e.target.value)}
+                style={{ width: '100%', fontFamily: 'var(--font-mono)', fontSize: '0.95rem' }}
+              />
+            </div>
+            {error && (
+              <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(244, 63, 94, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(244, 63, 94, 0.3)' }}>
+                {error}
+              </div>
+            )}
+            <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginBottom: 12 }}>
+              {loading ? <Loader2 size={18} className="spinner" /> : <><KeyRound size={16} /> Save Password &amp; Continue</>}
+            </button>
+          </form>
+        ) : (
+        <form onSubmit={authTab === 'password' ? handlePasswordAuth : otpSent ? handleVerifyOtp : handleSendOtp}>
+          {/* Auth Method Tabs (Password vs Email OTP parity with Android) */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 6,
+              padding: 4,
+              background: 'rgba(255,255,255,0.04)',
+              borderRadius: 10,
+              border: '1px solid var(--border-subtle)',
+              marginBottom: 18,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => { setAuthTab('password'); setError(''); setInfoMsg(''); }}
+              style={{
+                padding: '8px 10px',
+                borderRadius: 8,
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                background: authTab === 'password' ? 'rgba(16, 185, 129, 0.18)' : 'transparent',
+                color: authTab === 'password' ? '#fff' : 'var(--text-tertiary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <KeyRound size={14} /> Password
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAuthTab('otp'); setError(''); setInfoMsg(''); }}
+              style={{
+                padding: '8px 10px',
+                borderRadius: 8,
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                background: authTab === 'otp' ? 'rgba(16, 185, 129, 0.18)' : 'transparent',
+                color: authTab === 'otp' ? '#fff' : 'var(--text-tertiary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <ShieldCheck size={14} /> Email OTP
+            </button>
+          </div>
+
           <div className="form-group" style={{ marginBottom: 16 }}>
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Mail size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Email Address
@@ -169,6 +357,7 @@ export function LoginPage() {
               value={email}
               onChange={e => setEmail(e.target.value)}
               autoFocus
+              disabled={authTab === 'otp' && otpSent}
               style={{
                 width: '100%',
                 fontFamily: 'var(--font-mono)',
@@ -177,40 +366,62 @@ export function LoginPage() {
             />
           </div>
 
-          <div className="form-group" style={{ marginBottom: 20 }}>
-            <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Lock size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Password
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
+          {authTab === 'password' ? (
+            <div className="form-group" style={{ marginBottom: 20 }}>
+              <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Lock size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> Password
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-tertiary)',
+                    cursor: 'pointer',
+                    fontSize: '0.75rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  {showPassword ? <><EyeOff size={12} /> Hide</> : <><Eye size={12} /> Show</>}
+                </button>
+              </label>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder={isSignUp ? 'Choose a password (min 6 chars)' : 'Enter your password'}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-tertiary)',
-                  cursor: 'pointer',
-                  fontSize: '0.75rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
+                  width: '100%',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '0.95rem',
                 }}
-              >
-                {showPassword ? <><EyeOff size={12} /> Hide</> : <><Eye size={12} /> Show</>}
-              </button>
-            </label>
-            <input
-              type={showPassword ? 'text' : 'password'}
-              placeholder={isSignUp ? 'Choose a password (min 6 chars)' : 'Enter your password'}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              style={{
-                width: '100%',
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.95rem',
-              }}
-            />
-          </div>
+              />
+            </div>
+          ) : otpSent ? (
+            <div className="form-group" style={{ marginBottom: 20 }}>
+              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ShieldCheck size={14} style={{ color: 'var(--accent-forest, #10b981)' }} /> 6-Digit Email Code
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Enter 6-digit code from email"
+                value={otpCode}
+                onChange={e => setOtpCode(e.target.value)}
+                autoFocus
+                style={{
+                  width: '100%',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '1.05rem',
+                  letterSpacing: '0.15em',
+                }}
+              />
+            </div>
+          ) : null}
 
           {error && (
             <div style={{ color: 'var(--semantic-expense, #f43f5e)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'rgba(244, 63, 94, 0.1)', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(244, 63, 94, 0.3)' }}>
@@ -224,37 +435,95 @@ export function LoginPage() {
             </div>
           )}
 
-          <button
-            type="submit"
-            className="btn btn-primary btn-lg"
-            disabled={loading}
-            style={{ width: '100%', marginBottom: 14 }}
-          >
-            {loading ? (
-              <Loader2 size={18} className="spinner" />
-            ) : isSignUp ? (
-              <><UserPlus size={16} /> Create Account & Sign In</>
-            ) : (
-              <><KeyRound size={16} /> Sign In with Password</>
-            )}
-          </button>
+          {authTab === 'password' ? (
+            <>
+              <button
+                type="submit"
+                className="btn btn-primary btn-lg"
+                disabled={loading}
+                style={{ width: '100%', marginBottom: 12 }}
+              >
+                {loading ? (
+                  <Loader2 size={18} className="spinner" />
+                ) : isSignUp ? (
+                  <><UserPlus size={16} /> Create Account &amp; Sign In</>
+                ) : (
+                  <><KeyRound size={16} /> Sign In with Password</>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => { setIsSignUp(!isSignUp); setError(''); setInfoMsg(''); }}
-            style={{
-              width: '100%',
-              background: 'none',
-              border: 'none',
-              color: 'var(--accent-forest, #10b981)',
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-              textAlign: 'center',
-              marginBottom: 20,
-            }}
-          >
-            {isSignUp ? 'Already have an account? Sign in here' : "Don't have an account yet? Create one here"}
-          </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => { setIsSignUp(!isSignUp); setError(''); setInfoMsg(''); }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--accent-forest, #10b981)',
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Create one"}
+                </button>
+                {!isSignUp && (
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={loading}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--text-secondary)',
+                      fontSize: '0.78rem',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    Forgot / Set Password?
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="submit"
+                className="btn btn-primary btn-lg"
+                disabled={loading}
+                style={{ width: '100%', marginBottom: 12 }}
+              >
+                {loading ? (
+                  <Loader2 size={18} className="spinner" />
+                ) : otpSent ? (
+                  <><ShieldCheck size={16} /> Verify Code &amp; Sign In</>
+                ) : (
+                  <><Mail size={16} /> Send Email OTP / Magic Link</>
+                )}
+              </button>
+
+              {otpSent && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleSendOtp()}
+                    disabled={loading}
+                    style={{ background: 'none', border: 'none', color: 'var(--accent-forest, #10b981)', fontSize: '0.78rem', cursor: 'pointer', padding: 0 }}
+                  >
+                    Resend code
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setOtpSent(false); setOtpCode(''); setError(''); setInfoMsg(''); }}
+                    style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.78rem', cursor: 'pointer', padding: 0 }}
+                  >
+                    Change email
+                  </button>
+                </div>
+              )}
+            </>
+          )}
 
           {/* Seamless Android Hint */}
           <div
@@ -271,7 +540,7 @@ export function LoginPage() {
           >
             <CheckCircle2 size={16} style={{ color: 'var(--accent-forest, #10b981)', flexShrink: 0 }} />
             <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-              <strong>Perfect Android Sync</strong>: Use the exact same email & password in the WealthOS Android app to sync immediately!
+              <strong>Perfect Android Sync</strong>: Signed up on Android? Use the <strong>Email OTP</strong> tab with the same email (or set a password via Forgot / Set Password) to sync!
             </span>
           </div>
 
@@ -291,6 +560,7 @@ export function LoginPage() {
             <Sparkles size={16} style={{ color: 'var(--accent-forest, #10b981)' }} /> Launch Instant Demo Mode
           </button>
         </form>
+        )}
 
         {/* Cloud Server Endpoint Diagnostics & Optional Override */}
         <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12, marginTop: 4 }}>

@@ -108,7 +108,7 @@ function LoadingScreen() {
 
 // ===== PROTECTED LAYOUT =====
 function ProtectedLayout() {
-  const { user, loading } = useAuth();
+  const { user, loading, isPasswordRecovery } = useAuth();
   const [showCommand, setShowCommand] = useState(false);
   const [showNewTxn, setShowNewTxn] = useState(false);
 
@@ -135,7 +135,7 @@ function ProtectedLayout() {
   }, []);
 
   if (loading) return <LoadingScreen />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user || isPasswordRecovery) return <Navigate to="/login" replace />;
 
   return (
     <DataProvider>
@@ -175,9 +175,9 @@ function ProtectedLayout() {
 
 // ===== PUBLIC LAYOUT =====
 function PublicLayout() {
-  const { user, loading } = useAuth();
+  const { user, loading, isPasswordRecovery } = useAuth();
   if (loading) return <LoadingScreen />;
-  if (user) return <Navigate to="/" replace />;
+  if (user && !isPasswordRecovery) return <Navigate to="/" replace />;
   return (
     <>
       <Canvas3DBackground />
