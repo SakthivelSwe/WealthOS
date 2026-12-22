@@ -35,6 +35,21 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
         check(JournalPosting.isBalanced(legs)) { "Unbalanced journal" }
         val now = clock()
         db.withTransaction {
+            val acctDao = db.accountDao()
+            val src = acctDao.get(draft.accountId)
+            if (src != null) {
+                require(src.currency.equals(draft.currency.code, ignoreCase = true)) {
+                    "Currency mismatch: account '${src.name}' is ${src.currency}, transaction is ${draft.currency.code}"
+                }
+            }
+            if (draft.toAccountId != null) {
+                val dst = acctDao.get(draft.toAccountId!!)
+                if (dst != null) {
+                    require(dst.currency.equals(draft.currency.code, ignoreCase = true)) {
+                        "Currency mismatch: destination account '${dst.name}' is ${dst.currency}, transaction is ${draft.currency.code}"
+                    }
+                }
+            }
             val dao = db.ledgerDao()
             dao.insertTxn(
                 TxnEntity(

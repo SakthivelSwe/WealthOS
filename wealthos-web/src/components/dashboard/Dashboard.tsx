@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useData } from '../../hooks/useData';
-import { formatMoney, getCategoryDisplayName, getCategoryEmoji } from '../../types';
+import { formatMoney, getCategoryDisplayName, getCategoryEmoji, getCurrencyInfo } from '../../types';
 import { HoloCard3D } from '../shared/HoloCard3D';
 import { PaydayWizardModal } from './PaydayWizardModal';
 import {
@@ -132,13 +132,13 @@ export function Dashboard({ onOpenNewTxn }: DashboardProps) {
   const incomeBase = monthlyIncome > 0 ? monthlyIncome : basisIncome;
 
   const needsSpend = transactions
-    .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.need_want === 'NEED' && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd)
+    .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.need_want === 'NEED' && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd && (!t.currency || t.currency === currency))
     .reduce((s, t) => s + t.amount_minor, 0);
   const wantsSpend = transactions
-    .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.need_want === 'WANT' && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd)
+    .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.need_want === 'WANT' && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd && (!t.currency || t.currency === currency))
     .reduce((s, t) => s + t.amount_minor, 0);
   const savingsSpend = transactions
-    .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.need_want === 'SAVING' && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd)
+    .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.need_want === 'SAVING' && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd && (!t.currency || t.currency === currency))
     .reduce((s, t) => s + t.amount_minor, 0);
 
   const monthNetSurplus = monthlyIncome - monthlyExpense;
@@ -166,7 +166,8 @@ export function Dashboard({ onOpenNewTxn }: DashboardProps) {
   const upcomingBillsTotal = upcomingBills.reduce((s, r) => s + r.amount_minor, 0);
   const hasBillShortfall = upcomingBillsTotal > 0 && liquidBalance < upcomingBillsTotal;
 
-  // Historical Area Trend
+  // Historical Area Trend (filtered to primary currency with exact minor unit scaling)
+  const currencyDivisor = Math.pow(10, getCurrencyInfo(currency).minorUnit);
   const trendData = useMemo(() => {
     const months = [];
     for (let i = chartMonths - 1; i >= 0; i--) {
@@ -175,15 +176,15 @@ export function Dashboard({ onOpenNewTxn }: DashboardProps) {
       const mEnd = format(endOfMonth(d), 'yyyy-MM-dd');
       const label = format(d, 'MMM');
       const income = transactions
-        .filter(t => t.type === 'INCOME' && !t.deleted_at && t.local_date >= mStart && t.local_date <= mEnd)
+        .filter(t => t.type === 'INCOME' && !t.deleted_at && t.local_date >= mStart && t.local_date <= mEnd && (!t.currency || t.currency === currency))
         .reduce((s, t) => s + t.amount_minor, 0);
       const expense = transactions
-        .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.local_date >= mStart && t.local_date <= mEnd)
+        .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.local_date >= mStart && t.local_date <= mEnd && (!t.currency || t.currency === currency))
         .reduce((s, t) => s + t.amount_minor, 0);
-      months.push({ month: label, income: income / 100, expense: expense / 100 });
+      months.push({ month: label, income: income / currencyDivisor, expense: expense / currencyDivisor });
     }
     return months;
-  }, [transactions, selectedDateObj, chartMonths]);
+  }, [transactions, selectedDateObj, chartMonths, currency, currencyDivisor]);
 
   const hasChartData = trendData.some(d => d.income > 0 || d.expense > 0);
 
@@ -191,7 +192,7 @@ export function Dashboard({ onOpenNewTxn }: DashboardProps) {
   const topCategories = useMemo(() => {
     const catMap = new Map<string, number>();
     transactions
-      .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd && t.category_id)
+      .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.local_date >= currentMonthStart && t.local_date <= currentMonthEnd && t.category_id && (!t.currency || t.currency === currency))
       .forEach(t => catMap.set(t.category_id!, (catMap.get(t.category_id!) || 0) + t.amount_minor));
     return Array.from(catMap.entries())
       .sort((a, b) => b[1] - a[1])

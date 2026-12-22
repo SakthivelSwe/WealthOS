@@ -103,12 +103,15 @@ object AllocationEngine {
      * Ties broken by jar order.
      */
     fun largestRemainder(total: Long, bps: Map<String, Int>, order: List<String>): Map<String, Long> {
+        val totalBig = java.math.BigInteger.valueOf(total)
+        val tenK = java.math.BigInteger.valueOf(10000L)
         val base = mutableMapOf<String, Long>()
         val rem = mutableMapOf<String, Long>()
         for (j in order) {
-            val b = (bps[j] ?: 0).toLong()
-            base[j] = (total * b) / 10000L
-            rem[j] = (total * b) % 10000L
+            val b = java.math.BigInteger.valueOf((bps[j] ?: 0).toLong())
+            val prod = totalBig.multiply(b)
+            base[j] = prod.divide(tenK).longValueExact()
+            rem[j] = prod.mod(tenK).longValueExact()
         }
         val allocatedSum = base.values.sum()
         val left = (total - allocatedSum).toInt()

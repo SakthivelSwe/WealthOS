@@ -37,7 +37,7 @@ jobs:
       - name: Verify zero float math in web financial library
         run: |
           echo "Checking web money paths for floating point usage..."
-          ! git grep -n -E "parseFloat" wealthos-web/src/lib/money.ts wealthos-web/src/lib/allocation.ts wealthos-web/src/lib/sipProjection.ts wealthos-web/src/lib/debtPayoff.ts wealthos-web/src/lib/emiSimulator.ts wealthos-web/src/lib/healthRules.ts wealthos-web/src/lib/forensics.ts wealthos-web/src/lib/statementParser.ts wealthos-web/src/types/index.ts
+          ! git grep -n -E "parseFloat" wealthos-web/src/lib/money.ts wealthos-web/src/lib/allocation.ts wealthos-web/src/lib/sipProjection.ts wealthos-web/src/lib/debtPayoff.ts wealthos-web/src/lib/emiSimulator.ts wealthos-web/src/lib/lifeEvents.ts wealthos-web/src/lib/healthRules.ts wealthos-web/src/lib/forensics.ts wealthos-web/src/lib/statementParser.ts wealthos-web/src/lib/backupRestore.ts wealthos-web/src/types/index.ts wealthos-web/src/hooks/useData.tsx wealthos-web/src/components/shared/NewTransactionModal.tsx wealthos-web/src/components/ledger/LedgerPage.tsx wealthos-web/src/components/plans/EmiSimulatorTab.tsx wealthos-web/src/components/life-events/
 
   build:
     runs-on: ubuntu-latest
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm

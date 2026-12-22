@@ -296,17 +296,22 @@ class InsightsViewModel(
         viewModelScope.launch {
             _isAiLoading.value = true
             try {
-                val symbol = app.privatemoney.ui.MoneyFormat.symbol(settings.currency)
+                val curr = settings.currency
+                val symbol = app.privatemoney.ui.MoneyFormat.symbol(curr)
+                val currentMonthNormalizedExpense = uiState.value.trend.lastOrNull()?.expense ?: cachedMonthlySpend
                 val advice = geminiAi.generateFinancialAdvice(
                     currencySymbol = symbol,
                     weeklySpend = cachedWeeklySpend,
                     lastWeekSpend = cachedLastWeekSpend,
                     topCategory = cachedTopCatName,
                     topCategorySpend = cachedTopCatSpend,
-                    totalMonthlyExpense = cachedMonthlySpend,
+                    totalMonthlyExpense = currentMonthNormalizedExpense,
                     basisIncome = settings.basisIncomeMinor,
+                    minorUnit = curr.minorUnit,
                 )
                 _aiAdvice.value = advice
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
                 val symbol = app.privatemoney.ui.MoneyFormat.symbol(settings.currency)
                 _aiAdvice.value = geminiAi.getFallbackAdvice(symbol, cachedWeeklySpend, cachedTopCatName)

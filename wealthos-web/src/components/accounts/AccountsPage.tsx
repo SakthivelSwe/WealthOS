@@ -1,6 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '../../hooks/useData';
+import { useAuth } from '../../hooks/useAuth';
 import {
   formatMoney,
   parseMoney,
@@ -285,9 +286,14 @@ export function AccountsPage() {
   const currency = settings?.currency || 'INR';
   const masked = settings?.mask_amounts || false;
 
+  const { user, isDemo } = useAuth();
+  const uid = user?.id || (isDemo ? 'demo_user' : 'guest_user');
+  const upiPerTxnKey = `wealthos_upi_lite_per_txn_${uid}`;
+  const upiCapKey = `wealthos_upi_lite_balance_cap_${uid}`;
+
   const [upiLitePerTxn, setUpiLitePerTxn] = useState<number>(() => {
     try {
-      const s = localStorage.getItem('wealthos_upi_lite_per_txn');
+      const s = localStorage.getItem(upiPerTxnKey);
       return s ? Number(s) : 500;
     } catch {
       return 500;
@@ -296,12 +302,24 @@ export function AccountsPage() {
 
   const [upiLiteBalanceCap, setUpiLiteBalanceCap] = useState<number>(() => {
     try {
-      const s = localStorage.getItem('wealthos_upi_lite_balance_cap');
+      const s = localStorage.getItem(upiCapKey);
       return s ? Number(s) : 2000;
     } catch {
       return 2000;
     }
   });
+
+  useEffect(() => {
+    try {
+      const per = localStorage.getItem(upiPerTxnKey);
+      const cap = localStorage.getItem(upiCapKey);
+      setUpiLitePerTxn(per ? Number(per) : 500);
+      setUpiLiteBalanceCap(cap ? Number(cap) : 2000);
+    } catch {
+      setUpiLitePerTxn(500);
+      setUpiLiteBalanceCap(2000);
+    }
+  }, [upiPerTxnKey, upiCapKey]);
 
   const [editingUpiLite, setEditingUpiLite] = useState(false);
 
@@ -309,8 +327,8 @@ export function AccountsPage() {
     setUpiLitePerTxn(perTxn);
     setUpiLiteBalanceCap(cap);
     try {
-      localStorage.setItem('wealthos_upi_lite_per_txn', String(perTxn));
-      localStorage.setItem('wealthos_upi_lite_balance_cap', String(cap));
+      localStorage.setItem(upiPerTxnKey, String(perTxn));
+      localStorage.setItem(upiCapKey, String(cap));
     } catch (e) {
       console.warn(e);
     }

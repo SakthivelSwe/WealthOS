@@ -741,7 +741,7 @@ function SalaryPlanModal({ month, onClose, onSaved }: { month: string; onClose: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!salary || parseFloat(salary) <= 0) {
+    if (!salary || parseMoney(salary, currency) <= 0) {
       setError('Please enter the actual amount credited to your bank account.');
       return;
     }
@@ -1050,14 +1050,14 @@ export function PlansPage() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [editingBudgetCategory, setEditingBudgetCategory] = useState<Category | null>(null);
 
-  // Compute safe-to-spend for selected month from local data
+  // Compute safe-to-spend for selected month from local data (filtered by primary currency)
   const planForMonth = monthlyPlans.find(p => p.month === selectedMonth);
   const monthExpenses = useMemo(() => {
     const [y, m] = selectedMonth.split('-');
     return transactions
-      .filter(t => t.type === 'EXPENSE' && t.local_date.startsWith(`${y}-${m}`) && !t.deleted_at)
+      .filter(t => t.type === 'EXPENSE' && t.local_date.startsWith(`${y}-${m}`) && !t.deleted_at && (!t.currency || t.currency === currency))
       .reduce((s, t) => s + t.amount_minor, 0);
-  }, [transactions, selectedMonth]);
+  }, [transactions, selectedMonth, currency]);
 
   const safeToSpend = useMemo(() => {
     if (!planForMonth) return null;
@@ -1077,12 +1077,12 @@ export function PlansPage() {
     const [y, m] = selectedMonth.split('-');
     const prefix = `${y}-${m}`;
     transactions
-      .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.local_date.startsWith(prefix) && t.category_id)
+      .filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.local_date.startsWith(prefix) && t.category_id && (!t.currency || t.currency === currency))
       .forEach(t => {
         map.set(t.category_id!, (map.get(t.category_id!) || 0) + t.amount_minor);
       });
     return map;
-  }, [transactions, selectedMonth]);
+  }, [transactions, selectedMonth, currency]);
 
   const totalBudgetedMinor = useMemo(() => {
     return expenseCategories

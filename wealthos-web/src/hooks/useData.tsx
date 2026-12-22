@@ -19,10 +19,35 @@ import type {
   SinkingFund,
   MerchantRule,
   Mandate,
+  LifeEvent,
+  LifeEventDate,
+  LifeEventCategory,
+  LifeEventCategoryBudget,
+  LifeEventVendor,
+  LifeEventExpense,
+  LifeEventPayment,
+  LifeEventContribution,
+  LifeEventSavingsAllocation,
+  LifeEventFundingScenario,
+  LifeEventLoanOffer,
+  LifeEventAttachment,
+  DbEventPaymentKind,
 } from '../types';
 import { DEFAULT_CATEGORIES as SEED_CATEGORIES, sanitizeCategories } from '../types';
 import { getSampleSeedData } from '../lib/mockData';
 import { isWithinPaydayWindow, type CycleDefinition } from '../lib/cycle';
+import {
+  DEFAULT_MARRIAGE_CATEGORIES,
+  computeExpenseSummary,
+  validateExpensePayment,
+} from '../lib/lifeEvents';
+import {
+  daysBetweenLocalYmd,
+  deduplicateJournalEntries,
+  localDateIso,
+  normalizeBackupPayloadToDb,
+  validateBalancedJournal,
+} from '../lib/backupRestore';
 
 /** Structured result returned by importAllData — F-03 fix: never return success:true when cloud writes failed. */
 export interface ImportResult {
@@ -49,6 +74,7 @@ export interface ImportResult {
     sinkingFunds?: number;
     mandates?: number;
     merchantRules?: number;
+    lifeEvents?: number;
   };
 }
 
@@ -77,11 +103,25 @@ interface DataContextType {
   sinkingFunds: SinkingFund[];
   mandates: Mandate[];
   merchantRules: MerchantRule[];
+  lifeEvents: LifeEvent[];
+  lifeEventDates: LifeEventDate[];
+  lifeEventCategories: LifeEventCategory[];
+  lifeEventCategoryBudgets: LifeEventCategoryBudget[];
+  lifeEventVendors: LifeEventVendor[];
+  lifeEventExpenses: LifeEventExpense[];
+  lifeEventPayments: LifeEventPayment[];
+  lifeEventContributions: LifeEventContribution[];
+  lifeEventSavingsAllocations: LifeEventSavingsAllocation[];
+  lifeEventFundingScenarios: LifeEventFundingScenario[];
+  lifeEventLoanOffers: LifeEventLoanOffer[];
+  lifeEventAttachments: LifeEventAttachment[];
   dailyUpiMeter: DailyUpiMeter;
   isSurvivalMode: boolean;
   survivalDailyCapPaise: number | null;
   isSalaryWindowActive: boolean;
   cloudConnected: boolean;
+  syncError: string | null;
+  clearSyncError: () => void;
   loading: boolean;
   refresh: () => Promise<void>;
   // CRUD operations
@@ -115,6 +155,44 @@ interface DataContextType {
   deleteMandate: (id: string) => Promise<void>;
   addMerchantRule: (rule: Omit<MerchantRule, 'user_id'>) => Promise<void>;
   deleteMerchantRule: (id: string) => Promise<void>;
+  // Life Events & Marriage Planner CRUD
+  upsertLifeEvent: (event: Omit<LifeEvent, 'user_id'>) => Promise<void>;
+  archiveLifeEvent: (eventId: string) => Promise<void>;
+  upsertLifeEventDate: (dateRow: Omit<LifeEventDate, 'user_id'>) => Promise<void>;
+  deleteLifeEventDate: (id: string) => Promise<void>;
+  addCustomLifeEventCategory: (groupCode: LifeEventCategory['group_code'], name: string) => Promise<LifeEventCategory>;
+  upsertLifeEventCategoryBudget: (eventId: string, categoryId: string, allocatedMinor: number, notes?: string | null) => Promise<void>;
+  upsertLifeEventVendor: (vendor: Omit<LifeEventVendor, 'user_id'>) => Promise<void>;
+  deleteLifeEventVendor: (id: string) => Promise<void>;
+  upsertLifeEventExpense: (expense: Omit<LifeEventExpense, 'user_id'>) => Promise<void>;
+  duplicateLifeEventExpense: (expense: LifeEventExpense) => Promise<void>;
+  deleteLifeEventExpense: (expenseId: string) => Promise<void>;
+  recordLifeEventPayment: (params: {
+    event: LifeEvent;
+    expense: LifeEventExpense;
+    kind: DbEventPaymentKind;
+    amountMinor: number;
+    paymentDate: string;
+    paymentMethod?: string | null;
+    accountId?: string | null;
+    referenceNote?: string | null;
+  }) => Promise<void>;
+  upsertLifeEventContribution: (contribution: Omit<LifeEventContribution, 'user_id'>, event: LifeEvent, depositToAccountId?: string | null) => Promise<void>;
+  deleteLifeEventContribution: (id: string) => Promise<void>;
+  recordLifeEventSavingsAllocation: (allocation: Omit<LifeEventSavingsAllocation, 'user_id'>, event: LifeEvent) => Promise<void>;
+  deleteLifeEventSavingsAllocation: (id: string) => Promise<void>;
+  upsertLifeEventFundingScenario: (scenario: Omit<LifeEventFundingScenario, 'user_id'>) => Promise<void>;
+  deleteLifeEventFundingScenario: (id: string) => Promise<void>;
+  upsertLifeEventLoanOffer: (offer: Omit<LifeEventLoanOffer, 'user_id'>) => Promise<void>;
+  deleteLifeEventLoanOffer: (id: string) => Promise<void>;
+  uploadLifeEventAttachment: (params: {
+    eventId: string;
+    expenseId?: string | null;
+    vendorId?: string | null;
+    file: File;
+  }) => Promise<LifeEventAttachment>;
+  deleteLifeEventAttachment: (attachment: LifeEventAttachment) => Promise<void>;
+  getAttachmentSignedUrl: (attachment: LifeEventAttachment) => Promise<string | null>;
 }
 
 const DataContext = createContext<DataContextType | null>(null);
@@ -159,8 +237,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [sinkingFunds, setSinkingFunds] = useState<SinkingFund[]>([]);
   const [mandates, setMandates] = useState<Mandate[]>([]);
   const [merchantRules, setMerchantRules] = useState<MerchantRule[]>([]);
+  const [lifeEvents, setLifeEvents] = useState<LifeEvent[]>([]);
+  const [lifeEventDates, setLifeEventDates] = useState<LifeEventDate[]>([]);
+  const [lifeEventCategories, setLifeEventCategories] = useState<LifeEventCategory[]>([]);
+  const [lifeEventCategoryBudgets, setLifeEventCategoryBudgets] = useState<LifeEventCategoryBudget[]>([]);
+  const [lifeEventVendors, setLifeEventVendors] = useState<LifeEventVendor[]>([]);
+  const [lifeEventExpenses, setLifeEventExpenses] = useState<LifeEventExpense[]>([]);
+  const [lifeEventPayments, setLifeEventPayments] = useState<LifeEventPayment[]>([]);
+  const [lifeEventContributions, setLifeEventContributions] = useState<LifeEventContribution[]>([]);
+  const [lifeEventSavingsAllocations, setLifeEventSavingsAllocations] = useState<LifeEventSavingsAllocation[]>([]);
+  const [lifeEventFundingScenarios, setLifeEventFundingScenarios] = useState<LifeEventFundingScenario[]>([]);
+  const [lifeEventLoanOffers, setLifeEventLoanOffers] = useState<LifeEventLoanOffer[]>([]);
+  const [lifeEventAttachments, setLifeEventAttachments] = useState<LifeEventAttachment[]>([]);
   const [cloudConnected, setCloudConnected] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const clearSyncError = useCallback(() => setSyncError(null), []);
 
   const defaultFinancialProfile: UserFinancialProfile = useMemo(() => ({
     user_id: userId,
@@ -268,6 +360,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setSinkingFunds(getLocal('sinkingFunds', []));
         setMandates(getLocal('mandates', []));
         setMerchantRules(getLocal('merchantRules', []));
+
+        const cachedLeCats = getLocal<LifeEventCategory[]>('lifeEventCategories', []);
+        const seededLeCats = cachedLeCats.length > 0 ? cachedLeCats : DEFAULT_MARRIAGE_CATEGORIES.map(c => ({
+          id: c.id,
+          user_id: userId,
+          group_code: c.groupCode,
+          name: c.name,
+          is_custom: false,
+          sort_order: c.sortOrder,
+          archived: false,
+          created_at: Date.now(),
+          updated_at: Date.now(),
+        }));
+        setLifeEventCategories(seededLeCats);
+        if (cachedLeCats.length === 0) setLocal('lifeEventCategories', seededLeCats);
+        setLifeEvents(getLocal('lifeEvents', []));
+        setLifeEventDates(getLocal('lifeEventDates', []));
+        setLifeEventCategoryBudgets(getLocal('lifeEventCategoryBudgets', []));
+        setLifeEventVendors(getLocal('lifeEventVendors', []));
+        setLifeEventExpenses(getLocal('lifeEventExpenses', []));
+        setLifeEventPayments(getLocal('lifeEventPayments', []));
+        setLifeEventContributions(getLocal('lifeEventContributions', []));
+        setLifeEventSavingsAllocations(getLocal('lifeEventSavingsAllocations', []));
+        setLifeEventFundingScenarios(getLocal('lifeEventFundingScenarios', []));
+        setLifeEventLoanOffers(getLocal('lifeEventLoanOffers', []));
+        setLifeEventAttachments(getLocal('lifeEventAttachments', []));
       }
       setCloudConnected(false);
       setLoading(false);
@@ -277,19 +395,35 @@ export function DataProvider({ children }: { children: ReactNode }) {
     // REAL USER PATH: load from cloud, or start completely clean starting today
     let supabaseLoaded = false;
     let loadedCatsCount = 0;
+    let loadedLeCatsCount = 0;
     let hasLoadedSettings = false;
     let hasLoadedProfile = false;
     let loadedNotifsCount = 0;
 
     if (isSupabaseConfigured) {
       try {
+        const fetchAllRows = async (buildPage: (from: number, to: number) => any) => {
+          const pageSize = 1000;
+          const allRows: any[] = [];
+          for (let page = 0; page < 50; page++) {
+            const from = page * pageSize;
+            const res = await buildPage(from, from + pageSize - 1);
+            if (res.error) return { data: allRows.length > 0 ? allRows : null, error: res.error };
+            const batch = res.data || [];
+            allRows.push(...batch);
+            if (batch.length < pageSize) break;
+          }
+          return { data: allRows, error: null };
+        };
+
         const [
           accts, txns, entries, cats, gls, dts, chts, recs, bdgs, sttgs, notifs,
-          cycles, profile, funds, mnds, rules, plans
+          cycles, profile, funds, mnds, rules, plans,
+          leEvents, leDates, leCats, leCatBudgets, leVendors, leExpenses, lePayments, leContribs, leSavings, leScenarios, leLoanOffers, leAttachments
         ] = await Promise.allSettled([
           supabase.from('user_accounts').select('*').eq('user_id', userId).eq('archived', false).order('name'),
-          supabase.from('user_transactions').select('*').eq('user_id', userId).is('deleted_at', null).order('local_date', { ascending: false }).limit(500),
-          supabase.from('user_journal_entries').select('*').eq('user_id', userId),
+          fetchAllRows((from, to) => supabase.from('user_transactions').select('*').eq('user_id', userId).is('deleted_at', null).order('local_date', { ascending: false }).range(from, to)),
+          fetchAllRows((from, to) => supabase.from('user_journal_entries').select('*').eq('user_id', userId).range(from, to)),
           supabase.from('user_categories').select('*').eq('user_id', userId).eq('archived', false).order('sort_order'),
           supabase.from('user_goals').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
           supabase.from('user_debts').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
@@ -304,6 +438,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
           supabase.from('mandates').select('*').eq('user_id', userId).eq('active', true).order('next_deduction_date'),
           supabase.from('merchant_rules').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
           supabase.from('user_monthly_plans').select('*').eq('user_id', userId).order('month', { ascending: false }),
+          supabase.from('life_events').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
+          supabase.from('life_event_dates').select('*').eq('user_id', userId).is('deleted_at', null).order('sort_order'),
+          supabase.from('life_event_categories').select('*').eq('user_id', userId).eq('archived', false).order('sort_order'),
+          supabase.from('life_event_category_budgets').select('*').eq('user_id', userId),
+          supabase.from('life_event_vendors').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
+          supabase.from('life_event_expenses').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
+          supabase.from('life_event_payments').select('*').eq('user_id', userId).is('deleted_at', null).order('payment_date', { ascending: false }),
+          supabase.from('life_event_contributions').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
+          supabase.from('life_event_savings_allocations').select('*').eq('user_id', userId).is('deleted_at', null).order('month'),
+          supabase.from('life_event_funding_scenarios').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
+          supabase.from('life_event_loan_offers').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
+          supabase.from('life_event_attachments').select('*').eq('user_id', userId).is('deleted_at', null).order('created_at', { ascending: false }),
         ]);
 
         if (accts.status === 'fulfilled' && accts.value.data) {
@@ -391,6 +537,55 @@ export function DataProvider({ children }: { children: ReactNode }) {
           setMonthlyPlans(plans.value.data);
           setLocal('monthlyPlans', plans.value.data);
         }
+        if (leEvents.status === 'fulfilled' && leEvents.value.data) {
+          setLifeEvents(leEvents.value.data);
+          setLocal('lifeEvents', leEvents.value.data);
+        }
+        if (leDates.status === 'fulfilled' && leDates.value.data) {
+          setLifeEventDates(leDates.value.data);
+          setLocal('lifeEventDates', leDates.value.data);
+        }
+        if (leCats.status === 'fulfilled' && leCats.value.data && leCats.value.data.length > 0) {
+          setLifeEventCategories(leCats.value.data);
+          setLocal('lifeEventCategories', leCats.value.data);
+          loadedLeCatsCount = leCats.value.data.length;
+        }
+        if (leCatBudgets.status === 'fulfilled' && leCatBudgets.value.data) {
+          setLifeEventCategoryBudgets(leCatBudgets.value.data);
+          setLocal('lifeEventCategoryBudgets', leCatBudgets.value.data);
+        }
+        if (leVendors.status === 'fulfilled' && leVendors.value.data) {
+          setLifeEventVendors(leVendors.value.data);
+          setLocal('lifeEventVendors', leVendors.value.data);
+        }
+        if (leExpenses.status === 'fulfilled' && leExpenses.value.data) {
+          setLifeEventExpenses(leExpenses.value.data);
+          setLocal('lifeEventExpenses', leExpenses.value.data);
+        }
+        if (lePayments.status === 'fulfilled' && lePayments.value.data) {
+          setLifeEventPayments(lePayments.value.data);
+          setLocal('lifeEventPayments', lePayments.value.data);
+        }
+        if (leContribs.status === 'fulfilled' && leContribs.value.data) {
+          setLifeEventContributions(leContribs.value.data);
+          setLocal('lifeEventContributions', leContribs.value.data);
+        }
+        if (leSavings.status === 'fulfilled' && leSavings.value.data) {
+          setLifeEventSavingsAllocations(leSavings.value.data);
+          setLocal('lifeEventSavingsAllocations', leSavings.value.data);
+        }
+        if (leScenarios.status === 'fulfilled' && leScenarios.value.data) {
+          setLifeEventFundingScenarios(leScenarios.value.data);
+          setLocal('lifeEventFundingScenarios', leScenarios.value.data);
+        }
+        if (leLoanOffers.status === 'fulfilled' && leLoanOffers.value.data) {
+          setLifeEventLoanOffers(leLoanOffers.value.data);
+          setLocal('lifeEventLoanOffers', leLoanOffers.value.data);
+        }
+        if (leAttachments.status === 'fulfilled' && leAttachments.value.data) {
+          setLifeEventAttachments(leAttachments.value.data);
+          setLocal('lifeEventAttachments', leAttachments.value.data);
+        }
       } catch (err) {
         console.warn('Supabase fetch notice, falling back to local storage:', err);
       }
@@ -458,6 +653,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setSinkingFunds(getLocal('sinkingFunds', []));
       setMandates(getLocal('mandates', []));
       setMerchantRules(getLocal('merchantRules', []));
+      setLifeEvents(getLocal('lifeEvents', []));
+      setLifeEventDates(getLocal('lifeEventDates', []));
+      const cachedLeCats = getLocal<LifeEventCategory[]>('lifeEventCategories', []);
+      const defaultLeCats: LifeEventCategory[] = DEFAULT_MARRIAGE_CATEGORIES.map(c => ({
+        id: c.id,
+        user_id: userId,
+        group_code: c.groupCode,
+        name: c.name,
+        is_custom: false,
+        sort_order: c.sortOrder,
+        archived: false,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      }));
+      const mergedLeCats = cachedLeCats.length > 0 ? cachedLeCats : defaultLeCats;
+      setLifeEventCategories(mergedLeCats);
+      if (cachedLeCats.length === 0) setLocal('lifeEventCategories', mergedLeCats);
+      setLifeEventCategoryBudgets(getLocal('lifeEventCategoryBudgets', []));
+      setLifeEventVendors(getLocal('lifeEventVendors', []));
+      setLifeEventExpenses(getLocal('lifeEventExpenses', []));
+      setLifeEventPayments(getLocal('lifeEventPayments', []));
+      setLifeEventContributions(getLocal('lifeEventContributions', []));
+      setLifeEventSavingsAllocations(getLocal('lifeEventSavingsAllocations', []));
+      setLifeEventFundingScenarios(getLocal('lifeEventFundingScenarios', []));
+      setLifeEventLoanOffers(getLocal('lifeEventLoanOffers', []));
+      setLifeEventAttachments(getLocal('lifeEventAttachments', []));
     } else {
       // Supabase is active: Ensure default categories, settings, profile and welcome notification if new
       if (loadedCatsCount === 0) {
@@ -465,6 +686,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setCategories(seeded);
         setLocal('categories', seeded);
         supabase.from('user_categories').upsert(seeded).then(() => {}, () => {});
+      }
+      if (loadedLeCatsCount === 0) {
+        const nowTs = Date.now();
+        const seededLeCats: LifeEventCategory[] = DEFAULT_MARRIAGE_CATEGORIES.map(c => ({
+          id: c.id,
+          user_id: userId,
+          group_code: c.groupCode,
+          name: c.name,
+          is_custom: false,
+          sort_order: c.sortOrder,
+          archived: false,
+          created_at: nowTs,
+          updated_at: nowTs,
+        }));
+        setLifeEventCategories(seededLeCats);
+        setLocal('lifeEventCategories', seededLeCats);
+        supabase.from('life_event_categories').upsert(seededLeCats).then(() => {}, () => {});
       }
       if (!hasLoadedSettings) {
         setSettings(defaultSettings);
@@ -498,6 +736,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const channel = supabase.channel(`user-sync-${userId}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'user_transactions', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'user_accounts', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'user_categories', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'user_goals', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'user_debts', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'user_settings', filter: `user_id=eq.${userId}` }, () => fetchAll())
@@ -507,6 +746,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'mandates', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'merchant_rules', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'user_monthly_plans', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_events', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_dates', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_categories', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_category_budgets', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_vendors', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_expenses', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_payments', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_contributions', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_savings_allocations', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_funding_scenarios', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_loan_offers', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_attachments', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .subscribe((status) => {
           console.log('[Supabase Realtime] Channel status:', status);
         });
@@ -574,7 +825,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const addTransaction = useCallback(async (txn: Omit<Transaction, 'user_id'>, entries: Omit<JournalEntry, 'user_id'>[]) => {
     const newTxn: Transaction = { ...txn, user_id: userId };
-    const newEntries: JournalEntry[] = entries.map(e => ({ ...e, user_id: userId }));
+    const newEntries: JournalEntry[] = entries.map(e => {
+      const { row_id: _dropRowId, ...rest } = e as any;
+      return { ...rest, user_id: userId };
+    });
+
+    if (newEntries.length > 0 && !validateBalancedJournal(newEntries)) {
+      throw new Error('Double-entry journal entries must balance to zero.');
+    }
 
     setTransactions(prev => {
       const updated = [newTxn, ...prev];
@@ -594,11 +852,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const { error: txnErr } = await supabase.from('user_transactions').insert(newTxn);
       if (txnErr) {
         console.warn('Supabase insert transaction error:', txnErr.message);
+        return;
       }
       if (newEntries.length > 0) {
         const { error: jeErr } = await supabase.from('user_journal_entries').insert(newEntries);
         if (jeErr) {
           console.warn('Supabase insert journal entries error:', jeErr.message);
+          await supabase.from('user_transactions').delete().eq('id', newTxn.id).eq('user_id', userId).then(() => {}, () => {});
         }
       }
     } catch (e) {
@@ -607,17 +867,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [userId, isDemo, setLocal]);
 
   const updateTransaction = useCallback(async (id: string, updates: Partial<Transaction>, entries?: Omit<JournalEntry, 'user_id'>[]) => {
+    const normalizedEntries: JournalEntry[] | undefined = entries?.map(e => {
+      const { row_id: _dropRowId, ...rest } = e as any;
+      return { ...rest, user_id: userId, txn_id: id };
+    });
+    if (normalizedEntries && normalizedEntries.length > 0 && !validateBalancedJournal(normalizedEntries)) {
+      throw new Error('Double-entry journal entries must balance to zero.');
+    }
+
     setTransactions(prev => {
       const updated = prev.map(t => t.id === id ? { ...t, ...updates, updated_at: Date.now() } : t);
       setLocal('transactions', updated);
       return updated;
     });
 
-    if (entries !== undefined) {
-      const newEntries: JournalEntry[] = entries.map(e => ({ ...e, user_id: userId, txn_id: id }));
+    if (normalizedEntries !== undefined) {
       setJournalEntries(prev => {
         const withoutOld = prev.filter(je => je.txn_id !== id);
-        const updated = [...withoutOld, ...newEntries];
+        const updated = [...withoutOld, ...normalizedEntries];
         setLocal('journalEntries', updated);
         return updated;
       });
@@ -628,14 +895,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const { error: txnErr } = await supabase.from('user_transactions').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
       if (txnErr) {
         console.warn('Supabase update transaction error:', txnErr.message);
+        return;
       }
 
-      if (entries !== undefined) {
-        const newEntries: JournalEntry[] = entries.map(e => ({ ...e, user_id: userId, txn_id: id }));
+      if (normalizedEntries !== undefined) {
         const { error: rpcErr } = await supabase.rpc('replace_journal_entries', {
           p_user_id: userId,
           p_txn_id: id,
-          p_entries: newEntries,
+          p_entries: normalizedEntries,
         });
 
         if (rpcErr) {
@@ -643,8 +910,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
           const { error: delErr } = await supabase.from('user_journal_entries').delete().eq('txn_id', id).eq('user_id', userId);
           if (delErr) {
             console.warn('Supabase delete old journal entries error:', delErr.message);
-          } else if (newEntries.length > 0) {
-            const { error: insErr } = await supabase.from('user_journal_entries').insert(newEntries);
+          } else if (normalizedEntries.length > 0) {
+            const { error: insErr } = await supabase.from('user_journal_entries').insert(normalizedEntries);
             if (insErr) {
               console.warn('Supabase insert replacement journal entries error:', insErr.message);
             }
@@ -1058,11 +1325,601 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (isDemo || !isSupabaseConfigured) return;
     try {
       const { error } = await supabase.from('merchant_rules').delete().eq('id', id).eq('user_id', userId);
-      if (error) console.warn('Supabase delete merchant_rule failed:', error.message);
-    } catch (e) {
-      console.warn('Merchant rule deleted locally, sync pending:', e);
+      if (error) {
+        console.warn('Supabase delete merchant_rule failed:', error.message);
+        setSyncError(`Sync warning: ${error.message}`);
+      }
+    } catch (e: any) {
+      setSyncError(`Offline or sync pending: ${e?.message || 'network error'}`);
     }
   }, [userId, isDemo, setLocal]);
+
+  // ===== LIFE EVENTS & MARRIAGE PLANNER CRUD =====
+  const cloudWrite = useCallback(async (op: () => PromiseLike<{ error: any }>, label: string) => {
+    if (isDemo || !isSupabaseConfigured) return;
+    try {
+      const { error } = await op();
+      if (error) {
+        setSyncError(`${label}: ${error.message}`);
+      }
+    } catch (e: any) {
+      setSyncError(`${label}: ${e?.message || 'network error'}`);
+    }
+  }, [isDemo]);
+
+  const upsertLifeEvent = useCallback(async (event: Omit<LifeEvent, 'user_id'>) => {
+    const row: LifeEvent = { ...event, user_id: userId, updated_at: Date.now() };
+    setLifeEvents(prev => {
+      const updated = [row, ...prev.filter(e => e.id !== row.id)];
+      setLocal('lifeEvents', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_events').upsert(row), 'Save life event');
+  }, [userId, setLocal, cloudWrite]);
+
+  const archiveLifeEvent = useCallback(async (eventId: string) => {
+    const nowTs = Date.now();
+    setLifeEvents(prev => {
+      const updated = prev.map(e => e.id === eventId ? { ...e, status: 'ARCHIVED' as const, updated_at: nowTs } : e);
+      setLocal('lifeEvents', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_events').update({ status: 'ARCHIVED', updated_at: nowTs }).eq('id', eventId).eq('user_id', userId), 'Archive life event');
+  }, [userId, setLocal, cloudWrite]);
+
+  const upsertLifeEventDate = useCallback(async (dateRow: Omit<LifeEventDate, 'user_id'>) => {
+    const row: LifeEventDate = { ...dateRow, user_id: userId, updated_at: Date.now() };
+    setLifeEventDates(prev => {
+      const updated = [...prev.filter(d => d.id !== row.id), row].sort((a, b) => a.sort_order - b.sort_order || a.event_date.localeCompare(b.event_date));
+      setLocal('lifeEventDates', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_dates').upsert(row), 'Save event date');
+  }, [userId, setLocal, cloudWrite]);
+
+  const deleteLifeEventDate = useCallback(async (id: string) => {
+    const nowTs = Date.now();
+    setLifeEventDates(prev => {
+      const updated = prev.filter(d => d.id !== id);
+      setLocal('lifeEventDates', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_dates').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', id).eq('user_id', userId), 'Delete event date');
+  }, [userId, setLocal, cloudWrite]);
+
+  const addCustomLifeEventCategory = useCallback(async (groupCode: LifeEventCategory['group_code'], name: string): Promise<LifeEventCategory> => {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Category name cannot be empty.');
+    const existing = lifeEventCategories.find(
+      c => !c.archived && c.group_code === groupCode && c.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) return existing;
+    const nowTs = Date.now();
+    const row: LifeEventCategory = {
+      id: `lec_custom_${Math.random().toString(36).slice(2, 10)}${nowTs}`,
+      user_id: userId,
+      group_code: groupCode,
+      name: trimmed,
+      is_custom: true,
+      sort_order: 999,
+      archived: false,
+      created_at: nowTs,
+      updated_at: nowTs,
+    };
+    setLifeEventCategories(prev => {
+      const updated = [...prev, row];
+      setLocal('lifeEventCategories', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_categories').upsert(row), 'Add event category');
+    return row;
+  }, [lifeEventCategories, userId, setLocal, cloudWrite]);
+
+  const upsertLifeEventCategoryBudget = useCallback(async (eventId: string, categoryId: string, allocatedMinor: number, notes: string | null = null) => {
+    if (!Number.isSafeInteger(allocatedMinor) || allocatedMinor < 0) {
+      throw new Error('Budget allocation must be a non-negative integer.');
+    }
+    const nowTs = Date.now();
+    const existing = lifeEventCategoryBudgets.find(b => b.event_id === eventId && b.category_id === categoryId);
+    const row: LifeEventCategoryBudget = {
+      id: existing?.id || `lecb_${eventId}_${categoryId}`,
+      user_id: userId,
+      event_id: eventId,
+      category_id: categoryId,
+      allocated_minor: allocatedMinor,
+      notes,
+      created_at: existing?.created_at || nowTs,
+      updated_at: nowTs,
+    };
+    setLifeEventCategoryBudgets(prev => {
+      const updated = [...prev.filter(b => !(b.event_id === eventId && b.category_id === categoryId)), row];
+      setLocal('lifeEventCategoryBudgets', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_category_budgets').upsert(row), 'Save category budget');
+  }, [lifeEventCategoryBudgets, userId, setLocal, cloudWrite]);
+
+  const upsertLifeEventVendor = useCallback(async (vendor: Omit<LifeEventVendor, 'user_id'>) => {
+    const row: LifeEventVendor = { ...vendor, user_id: userId, updated_at: Date.now() };
+    setLifeEventVendors(prev => {
+      const updated = [row, ...prev.filter(v => v.id !== row.id)];
+      setLocal('lifeEventVendors', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_vendors').upsert(row), 'Save vendor');
+  }, [userId, setLocal, cloudWrite]);
+
+  const deleteLifeEventVendor = useCallback(async (id: string) => {
+    const nowTs = Date.now();
+    setLifeEventVendors(prev => {
+      const updated = prev.filter(v => v.id !== id);
+      setLocal('lifeEventVendors', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_vendors').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', id).eq('user_id', userId), 'Delete vendor');
+  }, [userId, setLocal, cloudWrite]);
+
+  const upsertLifeEventExpense = useCallback(async (expense: Omit<LifeEventExpense, 'user_id'>) => {
+    const row: LifeEventExpense = { ...expense, user_id: userId, updated_at: Date.now() };
+    setLifeEventExpenses(prev => {
+      const updated = [row, ...prev.filter(e => e.id !== row.id)];
+      setLocal('lifeEventExpenses', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_expenses').upsert(row), 'Save event expense');
+  }, [userId, setLocal, cloudWrite]);
+
+  const duplicateLifeEventExpense = useCallback(async (expense: LifeEventExpense) => {
+    const nowTs = Date.now();
+    const copy: LifeEventExpense = {
+      ...expense,
+      id: `lexp_${Math.random().toString(36).slice(2, 10)}${nowTs}`,
+      title: `${expense.title} (Copy)`,
+      status: 'PLANNED',
+      is_actual: false,
+      created_at: nowTs,
+      updated_at: nowTs,
+      deleted_at: null,
+    };
+    await upsertLifeEventExpense(copy);
+  }, [upsertLifeEventExpense]);
+
+  const deleteLifeEventExpense = useCallback(async (expenseId: string) => {
+    const nowTs = Date.now();
+    const linkedPayments = lifeEventPayments.filter(p => p.expense_id === expenseId && !p.deleted_at);
+    for (const p of linkedPayments) {
+      if (p.txn_id) {
+        await deleteTransaction(p.txn_id);
+      }
+    }
+    setLifeEventPayments(prev => {
+      const updated = prev.filter(p => p.expense_id !== expenseId);
+      setLocal('lifeEventPayments', updated);
+      return updated;
+    });
+    setLifeEventExpenses(prev => {
+      const updated = prev.filter(e => e.id !== expenseId);
+      setLocal('lifeEventExpenses', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_payments').update({ deleted_at: nowTs, updated_at: nowTs }).eq('expense_id', expenseId).eq('user_id', userId), 'Delete expense payments');
+    await cloudWrite(() => supabase.from('life_event_expenses').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', expenseId).eq('user_id', userId), 'Delete event expense');
+  }, [lifeEventPayments, deleteTransaction, userId, setLocal, cloudWrite]);
+
+  const recordLifeEventPayment = useCallback(async (params: {
+    event: LifeEvent;
+    expense: LifeEventExpense;
+    kind: DbEventPaymentKind;
+    amountMinor: number;
+    paymentDate: string;
+    paymentMethod?: string | null;
+    accountId?: string | null;
+    referenceNote?: string | null;
+  }) => {
+    const { event, expense, kind, amountMinor, paymentDate, paymentMethod, accountId, referenceNote } = params;
+    const domainExp = {
+      id: expense.id,
+      categoryId: expense.category_id,
+      vendorId: expense.vendor_id,
+      title: expense.title,
+      estimatedMinor: expense.estimated_minor,
+      agreedMinor: expense.agreed_minor,
+      status: expense.status,
+      dueDate: expense.due_date,
+      isActual: expense.is_actual,
+      deletedAt: expense.deleted_at,
+    };
+    const existingPays = lifeEventPayments
+      .filter(p => p.expense_id === expense.id && !p.deleted_at)
+      .map(p => ({
+        id: p.id,
+        expenseId: p.expense_id,
+        paymentKind: p.payment_kind,
+        amountMinor: p.amount_minor,
+        paymentDate: p.payment_date,
+        deletedAt: p.deleted_at,
+      }));
+
+    const check = validateExpensePayment(domainExp, existingPays, kind, amountMinor);
+    if (!check.valid) {
+      throw new Error(check.error || 'Invalid payment');
+    }
+
+    const nowTs = Date.now();
+    let linkedTxnId: string | null = null;
+
+    if (accountId) {
+      const acct = accounts.find(a => a.id === accountId);
+      if (acct) {
+        const txnId = `txn_le_${Math.random().toString(36).slice(2, 10)}${nowTs}`;
+        const txnType = kind === 'REFUND' ? 'INCOME' : 'EXPENSE';
+        const fallbackCat = txnType === 'INCOME' ? 'cat_income_other' : 'cat_other';
+        const entries = txnType === 'INCOME'
+          ? [
+              { txn_id: txnId, account_id: acct.id, category_id: null, amount_minor: amountMinor },
+              { txn_id: txnId, account_id: null, category_id: fallbackCat, amount_minor: -amountMinor },
+            ]
+          : [
+              { txn_id: txnId, account_id: null, category_id: fallbackCat, amount_minor: amountMinor },
+              { txn_id: txnId, account_id: acct.id, category_id: null, amount_minor: -amountMinor },
+            ];
+        await addTransaction(
+          {
+            id: txnId,
+            type: txnType,
+            amount_minor: amountMinor,
+            currency: acct.currency || event.currency,
+            local_date: paymentDate,
+            local_time: '12:00',
+            account_id: acct.id,
+            to_account_id: null,
+            category_id: fallbackCat,
+            merchant: expense.title,
+            description: `${event.name}: ${expense.title} (${kind})`,
+            notes: referenceNote || null,
+            payment_method: paymentMethod || 'UPI',
+            need_want: 'SAVING',
+            tags: ['life-event', event.event_type.toLowerCase()],
+            imported: false,
+            source: 'LIFE_EVENT',
+            created_at: nowTs,
+            updated_at: nowTs,
+            deleted_at: null,
+          },
+          entries
+        );
+        linkedTxnId = txnId;
+      }
+    }
+
+    const paymentRow: LifeEventPayment = {
+      id: `lepay_${Math.random().toString(36).slice(2, 10)}${nowTs}`,
+      user_id: userId,
+      event_id: event.id,
+      expense_id: expense.id,
+      txn_id: linkedTxnId,
+      payment_kind: kind,
+      amount_minor: amountMinor,
+      payment_date: paymentDate,
+      payment_method: paymentMethod || null,
+      account_id: accountId || null,
+      reference_note: referenceNote || null,
+      created_at: nowTs,
+      updated_at: nowTs,
+      deleted_at: null,
+    };
+
+    const nextSummary = computeExpenseSummary(domainExp, [
+      ...existingPays,
+      {
+        id: paymentRow.id,
+        expenseId: paymentRow.expense_id,
+        paymentKind: paymentRow.payment_kind,
+        amountMinor: paymentRow.amount_minor,
+        paymentDate: paymentRow.payment_date,
+        deletedAt: null,
+      },
+    ]);
+
+    const updatedExpense: LifeEventExpense = {
+      ...expense,
+      status: nextSummary.derivedStatus,
+      is_actual: nextSummary.netPaidMinor > 0,
+      payment_account_id: accountId || expense.payment_account_id,
+      payment_method: paymentMethod || expense.payment_method,
+      updated_at: nowTs,
+    };
+
+    setLifeEventPayments(prev => {
+      const updated = [paymentRow, ...prev];
+      setLocal('lifeEventPayments', updated);
+      return updated;
+    });
+    setLifeEventExpenses(prev => {
+      const updated = [updatedExpense, ...prev.filter(e => e.id !== updatedExpense.id)];
+      setLocal('lifeEventExpenses', updated);
+      return updated;
+    });
+
+    await cloudWrite(() => supabase.from('life_event_payments').upsert(paymentRow), 'Save payment');
+    await cloudWrite(() => supabase.from('life_event_expenses').upsert(updatedExpense), 'Update expense status');
+  }, [lifeEventPayments, accounts, addTransaction, userId, setLocal, cloudWrite]);
+
+  const upsertLifeEventContribution = useCallback(async (
+    contribution: Omit<LifeEventContribution, 'user_id'>,
+    event: LifeEvent,
+    depositToAccountId?: string | null
+  ) => {
+    const nowTs = Date.now();
+    let txnId = contribution.txn_id;
+
+    if (depositToAccountId && contribution.received_minor > 0 && !txnId) {
+      const acct = accounts.find(a => a.id === depositToAccountId);
+      if (acct) {
+        const newTxnId = `txn_lec_${Math.random().toString(36).slice(2, 10)}${nowTs}`;
+        await addTransaction(
+          {
+            id: newTxnId,
+            type: 'INCOME',
+            amount_minor: contribution.received_minor,
+            currency: acct.currency || event.currency,
+            local_date: contribution.contribution_date || localDateIso(),
+            local_time: '12:00',
+            account_id: acct.id,
+            to_account_id: null,
+            category_id: 'cat_income_other',
+            merchant: contribution.contributor_name,
+            description: `${event.name} Contribution: ${contribution.contributor_name}`,
+            notes: contribution.notes || null,
+            payment_method: contribution.method || 'BANK_TRANSFER',
+            need_want: null,
+            tags: ['life-event', 'contribution'],
+            imported: false,
+            source: 'LIFE_EVENT',
+            created_at: nowTs,
+            updated_at: nowTs,
+            deleted_at: null,
+          },
+          [
+            { txn_id: newTxnId, account_id: acct.id, category_id: null, amount_minor: contribution.received_minor },
+            { txn_id: newTxnId, account_id: null, category_id: 'cat_income_other', amount_minor: -contribution.received_minor },
+          ]
+        );
+        txnId = newTxnId;
+      }
+    }
+
+    const row: LifeEventContribution = {
+      ...contribution,
+      user_id: userId,
+      account_id: depositToAccountId ?? contribution.account_id,
+      txn_id: txnId ?? null,
+      updated_at: nowTs,
+    };
+    setLifeEventContributions(prev => {
+      const updated = [row, ...prev.filter(c => c.id !== row.id)];
+      setLocal('lifeEventContributions', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_contributions').upsert(row), 'Save contribution');
+  }, [accounts, addTransaction, userId, setLocal, cloudWrite]);
+
+  const deleteLifeEventContribution = useCallback(async (id: string) => {
+    const nowTs = Date.now();
+    const existing = lifeEventContributions.find(c => c.id === id);
+    if (existing?.txn_id) {
+      await deleteTransaction(existing.txn_id);
+    }
+    setLifeEventContributions(prev => {
+      const updated = prev.filter(c => c.id !== id);
+      setLocal('lifeEventContributions', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_contributions').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', id).eq('user_id', userId), 'Delete contribution');
+  }, [lifeEventContributions, deleteTransaction, userId, setLocal, cloudWrite]);
+
+  const recordLifeEventSavingsAllocation = useCallback(async (
+    allocation: Omit<LifeEventSavingsAllocation, 'user_id'>,
+    event: LifeEvent
+  ) => {
+    const nowTs = Date.now();
+    let txnId = allocation.txn_id;
+
+    if (
+      allocation.actual_saved_minor > 0 &&
+      allocation.from_account_id &&
+      allocation.to_account_id &&
+      allocation.from_account_id !== allocation.to_account_id &&
+      !txnId
+    ) {
+      const src = accounts.find(a => a.id === allocation.from_account_id);
+      const dst = accounts.find(a => a.id === allocation.to_account_id);
+      if (src && dst && src.currency === dst.currency) {
+        const newTxnId = `txn_les_${Math.random().toString(36).slice(2, 10)}${nowTs}`;
+        await addTransaction(
+          {
+            id: newTxnId,
+            type: 'TRANSFER',
+            amount_minor: allocation.actual_saved_minor,
+            currency: src.currency,
+            local_date: allocation.allocation_date || localDateIso(),
+            local_time: '12:00',
+            account_id: src.id,
+            to_account_id: dst.id,
+            category_id: null,
+            merchant: event.name,
+            description: `${event.name} Savings Transfer (${allocation.month})`,
+            notes: allocation.notes || null,
+            payment_method: 'TRANSFER',
+            need_want: 'SAVING',
+            tags: ['life-event', 'savings-transfer'],
+            imported: false,
+            source: 'LIFE_EVENT',
+            created_at: nowTs,
+            updated_at: nowTs,
+            deleted_at: null,
+          },
+          [
+            { txn_id: newTxnId, account_id: dst.id, category_id: null, amount_minor: allocation.actual_saved_minor },
+            { txn_id: newTxnId, account_id: src.id, category_id: null, amount_minor: -allocation.actual_saved_minor },
+          ]
+        );
+        txnId = newTxnId;
+      }
+    }
+
+    if (allocation.goal_id && allocation.actual_saved_minor > 0 && !allocation.txn_id) {
+      const targetGoal = goals.find(g => g.id === allocation.goal_id);
+      if (targetGoal) {
+        await updateGoal(targetGoal.id, {
+          current_amount_minor: targetGoal.current_amount_minor + allocation.actual_saved_minor,
+        });
+      }
+    }
+
+    const row: LifeEventSavingsAllocation = {
+      ...allocation,
+      user_id: userId,
+      txn_id: txnId ?? null,
+      updated_at: nowTs,
+    };
+    setLifeEventSavingsAllocations(prev => {
+      const updated = [...prev.filter(s => s.id !== row.id), row].sort((a, b) => a.month.localeCompare(b.month));
+      setLocal('lifeEventSavingsAllocations', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_savings_allocations').upsert(row), 'Save savings allocation');
+  }, [accounts, addTransaction, goals, updateGoal, userId, setLocal, cloudWrite]);
+
+  const deleteLifeEventSavingsAllocation = useCallback(async (id: string) => {
+    const nowTs = Date.now();
+    const existing = lifeEventSavingsAllocations.find(s => s.id === id);
+    if (existing?.txn_id) {
+      await deleteTransaction(existing.txn_id);
+    }
+    setLifeEventSavingsAllocations(prev => {
+      const updated = prev.filter(s => s.id !== id);
+      setLocal('lifeEventSavingsAllocations', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_savings_allocations').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', id).eq('user_id', userId), 'Delete savings allocation');
+  }, [lifeEventSavingsAllocations, deleteTransaction, userId, setLocal, cloudWrite]);
+
+  const upsertLifeEventFundingScenario = useCallback(async (scenario: Omit<LifeEventFundingScenario, 'user_id'>) => {
+    const row: LifeEventFundingScenario = { ...scenario, user_id: userId, updated_at: Date.now() };
+    setLifeEventFundingScenarios(prev => {
+      const updated = [row, ...prev.filter(s => s.id !== row.id)];
+      setLocal('lifeEventFundingScenarios', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_funding_scenarios').upsert(row), 'Save funding scenario');
+  }, [userId, setLocal, cloudWrite]);
+
+  const deleteLifeEventFundingScenario = useCallback(async (id: string) => {
+    const nowTs = Date.now();
+    setLifeEventFundingScenarios(prev => {
+      const updated = prev.filter(s => s.id !== id);
+      setLocal('lifeEventFundingScenarios', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_funding_scenarios').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', id).eq('user_id', userId), 'Delete funding scenario');
+  }, [userId, setLocal, cloudWrite]);
+
+  const upsertLifeEventLoanOffer = useCallback(async (offer: Omit<LifeEventLoanOffer, 'user_id'>) => {
+    const row: LifeEventLoanOffer = { ...offer, user_id: userId, updated_at: Date.now() };
+    setLifeEventLoanOffers(prev => {
+      const updated = [row, ...prev.filter(o => o.id !== row.id)];
+      setLocal('lifeEventLoanOffers', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_loan_offers').upsert(row), 'Save loan offer');
+  }, [userId, setLocal, cloudWrite]);
+
+  const deleteLifeEventLoanOffer = useCallback(async (id: string) => {
+    const nowTs = Date.now();
+    setLifeEventLoanOffers(prev => {
+      const updated = prev.filter(o => o.id !== id);
+      setLocal('lifeEventLoanOffers', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_loan_offers').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', id).eq('user_id', userId), 'Delete loan offer');
+  }, [userId, setLocal, cloudWrite]);
+
+  const uploadLifeEventAttachment = useCallback(async (params: {
+    eventId: string;
+    expenseId?: string | null;
+    vendorId?: string | null;
+    file: File;
+  }): Promise<LifeEventAttachment> => {
+    const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+    const MAX_BYTES = 10 * 1024 * 1024;
+    if (!ALLOWED_MIME.has(params.file.type)) {
+      throw new Error('Unsupported file type. Only JPEG, PNG, WebP, and PDF files are allowed.');
+    }
+    if (params.file.size <= 0 || params.file.size > MAX_BYTES) {
+      throw new Error('Attachment must be between 1 byte and 10 MB.');
+    }
+
+    const nowTs = Date.now();
+    const id = `leatt_${Math.random().toString(36).slice(2, 10)}${nowTs}`;
+    const safeName = params.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'receipt';
+    let storagePath: string | null = null;
+
+    if (!isDemo && isSupabaseConfigured) {
+      const path = `${userId}/${params.eventId}/${id}_${safeName}`;
+      const { error } = await supabase.storage.from('event-attachments').upload(path, params.file, {
+        contentType: params.file.type,
+        upsert: false,
+      });
+      if (error) {
+        throw new Error(`Attachment upload failed: ${error.message}`);
+      }
+      storagePath = path;
+    }
+
+    const row: LifeEventAttachment = {
+      id,
+      user_id: userId,
+      event_id: params.eventId,
+      expense_id: params.expenseId ?? null,
+      vendor_id: params.vendorId ?? null,
+      file_name: safeName,
+      mime_type: params.file.type,
+      byte_size: params.file.size,
+      storage_path: storagePath,
+      local_uri: null,
+      created_at: nowTs,
+      deleted_at: null,
+    };
+
+    setLifeEventAttachments(prev => {
+      const updated = [row, ...prev];
+      setLocal('lifeEventAttachments', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_attachments').upsert(row), 'Save attachment metadata');
+    return row;
+  }, [isDemo, userId, setLocal, cloudWrite]);
+
+  const deleteLifeEventAttachment = useCallback(async (attachment: LifeEventAttachment) => {
+    const nowTs = Date.now();
+    if (!isDemo && isSupabaseConfigured && attachment.storage_path) {
+      await supabase.storage.from('event-attachments').remove([attachment.storage_path]).catch(() => {});
+    }
+    setLifeEventAttachments(prev => {
+      const updated = prev.filter(a => a.id !== attachment.id);
+      setLocal('lifeEventAttachments', updated);
+      return updated;
+    });
+    await cloudWrite(() => supabase.from('life_event_attachments').update({ deleted_at: nowTs }).eq('id', attachment.id).eq('user_id', userId), 'Delete attachment');
+  }, [isDemo, userId, setLocal, cloudWrite]);
+
+  const getAttachmentSignedUrl = useCallback(async (attachment: LifeEventAttachment): Promise<string | null> => {
+    if (isDemo || !isSupabaseConfigured || !attachment.storage_path) return null;
+    const { data, error } = await supabase.storage.from('event-attachments').createSignedUrl(attachment.storage_path, 120);
+    if (error || !data?.signedUrl) return null;
+    return data.signedUrl;
+  }, [isDemo]);
 
   // Reactive state computations (§5.3 - §5.5)
   const activeCycle = useMemo(() => {
@@ -1126,9 +1983,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     let daysUntilNextPayday = 30;
     if (activeCycle && activeCycle.days_in_cycle > 0) {
       try {
-        const start = new Date(activeCycle.cycle_start_date);
-        const now = new Date();
-        const diffDays = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+        const diffDays = daysBetweenLocalYmd(activeCycle.cycle_start_date);
         daysUntilNextPayday = Math.max(1, activeCycle.days_in_cycle - diffDays);
       } catch {
         daysUntilNextPayday = 30;
@@ -1152,41 +2007,52 @@ export function DataProvider({ children }: { children: ReactNode }) {
     let cloudFailedCount = 0;
 
     try {
-      // ---- Parse incoming data ----
-      const incomingAccounts: Account[] = data.accounts || [];
-      const incomingTxns: Transaction[] = data.txns || data.transactions || [];
-      const rawEntries: JournalEntry[] = data.journal_entries || data.journalEntries || [];
-      const incomingCategories: Category[] = data.categories || [];
-      const incomingGoals: Goal[] = data.goals || [];
-      const incomingDebts: Debt[] = data.debts || [];
-      const incomingChits: ChitFund[] = data.chits || data.chitFunds || [];
-      const incomingRecs: RecurringTransaction[] = data.recurring || data.recurringTxns || [];
-      const incomingBudgets: Budget[] = data.budgets || [];
-      const incomingSettings: any = data.settings || null;
-      const incomingCycles: SalaryCycle[] = data.salary_cycles || data.salaryCycles || [];
-      const incomingProfile: UserFinancialProfile | null = data.user_financial_profiles || data.financialProfile || null;
-      const incomingFunds: SinkingFund[] = data.sinking_funds || data.sinkingFunds || [];
-      const incomingMandates: Mandate[] = data.mandates || [];
-      const incomingRules: MerchantRule[] = data.merchant_rules || data.merchantRules || [];
+      // ---- Normalize camelCase / snake_case cross-platform backup fields ----
+      const normalized = normalizeBackupPayloadToDb(data, userId);
+      const {
+        accounts: incomingAccounts,
+        transactions: incomingTxns,
+        rawEntries,
+        categories: incomingCategories,
+        goals: incomingGoals,
+        debts: incomingDebts,
+        chitFunds: incomingChits,
+        recurringTxns: incomingRecs,
+        budgets: incomingBudgets,
+        monthlyPlans: incomingMonthlyPlans,
+        settings: incomingSettings,
+        salaryCycles: incomingCycles,
+        financialProfile: incomingProfile,
+        sinkingFunds: incomingFunds,
+        mandates: incomingMandates,
+        merchantRules: incomingRules,
+        lifeEvents: incomingLifeEvents,
+        lifeEventDates: incomingLifeEventDates,
+        lifeEventCategories: incomingLifeEventCategories,
+        lifeEventCategoryBudgets: incomingLifeEventCategoryBudgets,
+        lifeEventVendors: incomingLifeEventVendors,
+        lifeEventExpenses: incomingLifeEventExpenses,
+        lifeEventPayments: incomingLifeEventPayments,
+        lifeEventContributions: incomingLifeEventContributions,
+        lifeEventSavingsAllocations: incomingLifeEventSavingsAllocations,
+        lifeEventFundingScenarios: incomingLifeEventFundingScenarios,
+        lifeEventLoanOffers: incomingLifeEventLoanOffers,
+        lifeEventAttachments: incomingLifeEventAttachments,
+      } = normalized;
 
-      // ---- F-02: Deduplicate journal entries by composite key ----
-      const entryKey = (e: JournalEntry) =>
-        `${e.txn_id}|${e.account_id ?? ''}|${e.category_id ?? ''}`;
+      // ---- F-02: Deduplicate journal entries strictly BEFORE React state updates & cloud insert ----
+      const { combined: dedupCombined, added: dedupedEntries, skippedCount } = deduplicateJournalEntries(
+        journalEntries,
+        rawEntries,
+        userId
+      );
+      if (dedupedEntries.length > 0) {
+        setJournalEntries(dedupCombined);
+        setLocal('journalEntries', dedupCombined);
+      }
 
-      let dedupedEntries: JournalEntry[] = [];
-      setJournalEntries(prev => {
-        const existingKeys = new Set(prev.map(entryKey));
-        dedupedEntries = rawEntries
-          .map(e => ({ ...e, user_id: userId }))
-          .filter(e => !existingKeys.has(entryKey(e)));
-        const combined = [...prev, ...dedupedEntries];
-        setLocal('journalEntries', combined);
-        return combined;
-      });
-
-      const skippedEntries = rawEntries.length - dedupedEntries.length;
-      if (skippedEntries > 0) {
-        console.info(`[Import] Skipped ${skippedEntries} duplicate journal entries.`);
+      if (skippedCount > 0) {
+        console.info(`[Import] Skipped ${skippedCount} duplicate journal entries.`);
       }
 
       // ---- Local state merges (deduplicate by id for all entities with stable IDs) ----
@@ -1270,6 +2136,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      if (incomingMonthlyPlans.length > 0) {
+        setMonthlyPlans(prev => {
+          const map = new Map(prev.map(p => [p.month, p]));
+          incomingMonthlyPlans.forEach(p => map.set(p.month, { ...p, user_id: userId }));
+          const combined = Array.from(map.values()).sort((a, b) => b.month.localeCompare(a.month));
+          setLocal('monthlyPlans', combined);
+          return combined;
+        });
+      }
+
       if (incomingCycles.length > 0) {
         setSalaryCycles(prev => {
           const map = new Map(prev.map(c => [c.id, c]));
@@ -1281,7 +2157,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
 
       if (incomingProfile) {
-        const mergedProfile = { ...incomingProfile, user_id: userId, updated_at: Date.now() };
+        const mergedProfile: UserFinancialProfile = {
+          ...defaultFinancialProfile,
+          ...incomingProfile,
+          user_id: userId,
+          updated_at: Date.now(),
+        };
         setFinancialProfile(mergedProfile);
         setLocal('financialProfile', mergedProfile);
       }
@@ -1316,10 +2197,53 @@ export function DataProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      const mergeById = <T extends { id: string }>(
+        setter: React.Dispatch<React.SetStateAction<T[]>>,
+        key: string,
+        incoming: T[]
+      ) => {
+        if (incoming.length === 0) return;
+        setter(prev => {
+          const map = new Map(prev.map(item => [item.id, item]));
+          incoming.forEach(item => map.set(item.id, item));
+          const combined = Array.from(map.values());
+          setLocal(key, combined);
+          return combined;
+        });
+      };
+
+      mergeById(setLifeEvents, 'lifeEvents', incomingLifeEvents);
+      mergeById(setLifeEventDates, 'lifeEventDates', incomingLifeEventDates);
+      mergeById(setLifeEventCategories, 'lifeEventCategories', incomingLifeEventCategories);
+      mergeById(setLifeEventCategoryBudgets, 'lifeEventCategoryBudgets', incomingLifeEventCategoryBudgets);
+      mergeById(setLifeEventVendors, 'lifeEventVendors', incomingLifeEventVendors);
+      mergeById(setLifeEventExpenses, 'lifeEventExpenses', incomingLifeEventExpenses);
+      mergeById(setLifeEventPayments, 'lifeEventPayments', incomingLifeEventPayments);
+      mergeById(setLifeEventContributions, 'lifeEventContributions', incomingLifeEventContributions);
+      mergeById(setLifeEventSavingsAllocations, 'lifeEventSavingsAllocations', incomingLifeEventSavingsAllocations);
+      mergeById(setLifeEventFundingScenarios, 'lifeEventFundingScenarios', incomingLifeEventFundingScenarios);
+      mergeById(setLifeEventLoanOffers, 'lifeEventLoanOffers', incomingLifeEventLoanOffers);
+      mergeById(setLifeEventAttachments, 'lifeEventAttachments', incomingLifeEventAttachments);
+
       if (incomingSettings) {
         setSettings(prev => {
+          const baseSettings: UserSettings = prev || {
+            user_id: userId,
+            currency: 'INR',
+            theme_mode: 'DARK',
+            mask_amounts: false,
+            user_name: '',
+            phone_number: '',
+            basis_income_minor: 0,
+            needs_pct: 50,
+            wants_pct: 30,
+            savings_pct: 20,
+            daily_reminder_enabled: true,
+            daily_reminder_hour: 21,
+            updated_at: Date.now(),
+          };
           const combined: UserSettings = {
-            ...(prev || {}),
+            ...baseSettings,
             ...incomingSettings,
             user_id: userId,
             updated_at: Date.now(),
@@ -1331,8 +2255,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
       const localCount = incomingAccounts.length + incomingTxns.length + dedupedEntries.length +
         incomingGoals.length + incomingDebts.length + incomingChits.length +
-        incomingRecs.length + incomingBudgets.length + incomingCategories.length +
+        incomingRecs.length + incomingBudgets.length + incomingMonthlyPlans.length + incomingCategories.length +
         incomingCycles.length + incomingFunds.length + incomingMandates.length + incomingRules.length +
+        incomingLifeEvents.length + incomingLifeEventDates.length + incomingLifeEventCategories.length +
+        incomingLifeEventCategoryBudgets.length + incomingLifeEventVendors.length + incomingLifeEventExpenses.length +
+        incomingLifeEventPayments.length + incomingLifeEventContributions.length + incomingLifeEventSavingsAllocations.length +
+        incomingLifeEventFundingScenarios.length + incomingLifeEventLoanOffers.length + incomingLifeEventAttachments.length +
         (incomingProfile ? 1 : 0) + (incomingSettings ? 1 : 0);
 
       if (isDemo || !isSupabaseConfigured) {
@@ -1359,6 +2287,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             sinkingFunds: incomingFunds.length,
             mandates: incomingMandates.length,
             merchantRules: incomingRules.length,
+            lifeEvents: incomingLifeEvents.length,
           },
         };
       }
@@ -1388,10 +2317,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
       await tryUpsert('user_chit_funds', incomingChits.map(c => ({ ...c, user_id: userId })), 'chitFunds');
       await tryUpsert('user_recurring_transactions', incomingRecs.map(r => ({ ...r, user_id: userId })), 'recurring');
       await tryUpsert('user_budgets', incomingBudgets.map(b => ({ ...b, user_id: userId })), 'budgets');
+      await tryUpsert('user_monthly_plans', incomingMonthlyPlans.map(p => ({ ...p, user_id: userId })), 'monthlyPlans');
       await tryUpsert('salary_cycles', incomingCycles.map(c => ({ ...c, user_id: userId })), 'salaryCycles');
       await tryUpsert('sinking_funds', incomingFunds.map(f => ({ ...f, user_id: userId })), 'sinkingFunds');
       await tryUpsert('mandates', incomingMandates.map(m => ({ ...m, user_id: userId })), 'mandates');
       await tryUpsert('merchant_rules', incomingRules.map(r => ({ ...r, user_id: userId })), 'merchantRules');
+      await tryUpsert('life_events', incomingLifeEvents, 'lifeEvents');
+      await tryUpsert('life_event_dates', incomingLifeEventDates, 'lifeEventDates');
+      await tryUpsert('life_event_categories', incomingLifeEventCategories, 'lifeEventCategories');
+      await tryUpsert('life_event_category_budgets', incomingLifeEventCategoryBudgets, 'lifeEventCategoryBudgets');
+      await tryUpsert('life_event_vendors', incomingLifeEventVendors, 'lifeEventVendors');
+      await tryUpsert('life_event_expenses', incomingLifeEventExpenses, 'lifeEventExpenses');
+      await tryUpsert('life_event_payments', incomingLifeEventPayments, 'lifeEventPayments');
+      await tryUpsert('life_event_contributions', incomingLifeEventContributions, 'lifeEventContributions');
+      await tryUpsert('life_event_savings_allocations', incomingLifeEventSavingsAllocations, 'lifeEventSavingsAllocations');
+      await tryUpsert('life_event_funding_scenarios', incomingLifeEventFundingScenarios, 'lifeEventFundingScenarios');
+      await tryUpsert('life_event_loan_offers', incomingLifeEventLoanOffers, 'lifeEventLoanOffers');
+      await tryUpsert('life_event_attachments', incomingLifeEventAttachments, 'lifeEventAttachments');
 
       if (incomingProfile) {
         await tryUpsert('user_financial_profiles', [{ ...incomingProfile, user_id: userId, updated_at: Date.now() }], 'financialProfile');
@@ -1455,6 +2397,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           sinkingFunds: incomingFunds.length,
           mandates: incomingMandates.length,
           merchantRules: incomingRules.length,
+          lifeEvents: incomingLifeEvents.length,
         },
       };
     } catch (e: any) {
@@ -1472,7 +2415,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         },
       };
     }
-  }, [userId, isDemo, setLocal]);
+  }, [userId, isDemo, setLocal, journalEntries]);
 
   return (
     <DataContext.Provider value={{
@@ -1494,11 +2437,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
       sinkingFunds,
       mandates,
       merchantRules,
+      lifeEvents,
+      lifeEventDates,
+      lifeEventCategories,
+      lifeEventCategoryBudgets,
+      lifeEventVendors,
+      lifeEventExpenses,
+      lifeEventPayments,
+      lifeEventContributions,
+      lifeEventSavingsAllocations,
+      lifeEventFundingScenarios,
+      lifeEventLoanOffers,
+      lifeEventAttachments,
       dailyUpiMeter,
       isSurvivalMode,
       survivalDailyCapPaise,
       isSalaryWindowActive,
       cloudConnected,
+      syncError,
+      clearSyncError,
       loading,
       refresh: fetchAll,
       addAccount,
@@ -1530,6 +2487,29 @@ export function DataProvider({ children }: { children: ReactNode }) {
       deleteMandate,
       addMerchantRule,
       deleteMerchantRule,
+      upsertLifeEvent,
+      archiveLifeEvent,
+      upsertLifeEventDate,
+      deleteLifeEventDate,
+      addCustomLifeEventCategory,
+      upsertLifeEventCategoryBudget,
+      upsertLifeEventVendor,
+      deleteLifeEventVendor,
+      upsertLifeEventExpense,
+      duplicateLifeEventExpense,
+      deleteLifeEventExpense,
+      recordLifeEventPayment,
+      upsertLifeEventContribution,
+      deleteLifeEventContribution,
+      recordLifeEventSavingsAllocation,
+      deleteLifeEventSavingsAllocation,
+      upsertLifeEventFundingScenario,
+      deleteLifeEventFundingScenario,
+      upsertLifeEventLoanOffer,
+      deleteLifeEventLoanOffer,
+      uploadLifeEventAttachment,
+      deleteLifeEventAttachment,
+      getAttachmentSignedUrl,
     }}>
       {children}
     </DataContext.Provider>

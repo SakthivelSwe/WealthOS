@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useData } from '../../hooks/useData';
+import { useAuth } from '../../hooks/useAuth';
 import { formatMoney, parseMoney } from '../../types';
 import {
   Clock,
@@ -45,20 +46,32 @@ const WISDOM_CARDS = [
 
 export function BehaviouralGuardrailsCard() {
   const { financialProfile, settings } = useData();
+  const { user, isDemo } = useAuth();
+  const uid = user?.id || (isDemo ? 'demo_user' : 'guest_user');
+  const wishlistKey = `wealthos_cooldown_wishlist_${uid}`;
   const currency = settings?.currency || 'INR';
   const masked = settings?.mask_amounts || false;
 
   const [wisdomIndex, setWisdomIndex] = useState(0);
 
-  // 48-Hour Cooldown Wishlist state (persisted locally)
+  // 48-Hour Cooldown Wishlist state (persisted locally, scoped by user)
   const [cooldownItems, setCooldownItems] = useState<CooldownItem[]>(() => {
     try {
-      const stored = localStorage.getItem('wealthos_cooldown_wishlist');
+      const stored = localStorage.getItem(wishlistKey);
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
     }
   });
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(wishlistKey);
+      setCooldownItems(stored ? JSON.parse(stored) : []);
+    } catch {
+      setCooldownItems([]);
+    }
+  }, [wishlistKey]);
 
   const [newItemName, setNewItemName] = useState('');
   const [newItemAmount, setNewItemAmount] = useState('');
@@ -66,11 +79,11 @@ export function BehaviouralGuardrailsCard() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('wealthos_cooldown_wishlist', JSON.stringify(cooldownItems));
+      localStorage.setItem(wishlistKey, JSON.stringify(cooldownItems));
     } catch (e) {
       console.error(e);
     }
-  }, [cooldownItems]);
+  }, [cooldownItems, wishlistKey]);
 
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();

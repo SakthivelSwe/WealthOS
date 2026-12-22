@@ -9,6 +9,7 @@ import {
   ScrollText,
   BarChart2,
   Target,
+  Heart,
   Bell,
   Settings,
   Search,
@@ -21,6 +22,7 @@ import {
   Monitor,
   Menu,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface AppShellProps {
@@ -42,6 +44,7 @@ const ROUTE_META: Record<string, PageMeta> = {
   '/insights': { title: 'Insights & Analytics', subtitle: 'Spending patterns, trends, and AI financial coaching' },
   '/plans': { title: 'Plans & Budgets', subtitle: 'Monthly salary plans, category limits, goals, and debt payoff' },
   '/horizons': { title: 'Plans & Budgets', subtitle: 'Monthly salary plans, category limits, goals, and debt payoff' },
+  '/life-events': { title: 'Life Events & Marriage', subtitle: 'Marriage planner, vendor commitments, savings gap, and loan simulator' },
   '/notifications': { title: 'Notifications', subtitle: 'Budget alerts, reminders, and vault activity' },
   '/settings': { title: 'Settings', subtitle: 'Profile, appearance, privacy, sync, and encrypted backups' },
   '/config': { title: 'Settings', subtitle: 'Profile, appearance, privacy, sync, and encrypted backups' },
@@ -51,7 +54,7 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isDemo, signOut } = useAuth();
-  const { settings, notifications, cloudConnected, updateSettings } = useData();
+  const { settings, notifications, cloudConnected, syncError, clearSyncError, updateSettings } = useData();
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -85,6 +88,7 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
     { path: '/ledger', label: 'Transactions', icon: ScrollText, aliases: ['/ledger'] },
     { path: '/accounts', label: 'Accounts', icon: Wallet, aliases: ['/accounts', '/vaults'] },
     { path: '/plans', label: 'Plans & Budgets', icon: Target, aliases: ['/plans', '/horizons'] },
+    { path: '/life-events', label: 'Life Events', icon: Heart, aliases: ['/life-events'] },
     { path: '/insights', label: 'Insights', icon: BarChart2, aliases: ['/insights'] },
   ];
 
@@ -337,7 +341,35 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="app-main-canvas">{children}</main>
+        <main className="app-main-canvas">
+          {syncError && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '10px 14px',
+                marginBottom: 14,
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--accent-orange-dim)',
+                border: '1px solid var(--accent-orange)',
+                color: 'var(--text-primary)',
+                fontSize: '0.82rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={15} style={{ color: 'var(--accent-orange)', flexShrink: 0 }} />
+                <span>Cloud sync warning: {syncError} (saved locally)</span>
+              </div>
+              <button type="button" className="icon-pill-btn" onClick={clearSyncError} aria-label="Dismiss sync warning">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       {/* Mobile Bottom Navigation */}
@@ -380,7 +412,7 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
 
         <button
           type="button"
-          className={`mobile-nav-btn ${isPathActive(['/accounts', '/vaults', '/insights', '/notifications', '/settings', '/config']) ? 'active' : ''}`}
+          className={`mobile-nav-btn ${isPathActive(['/accounts', '/vaults', '/life-events', '/insights', '/notifications', '/settings', '/config']) ? 'active' : ''}`}
           onClick={() => setMobileMoreOpen(true)}
         >
           <Menu size={20} />
@@ -407,6 +439,7 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {[
+                { path: '/life-events', label: 'Life Events & Marriage', icon: Heart },
                 { path: '/accounts', label: 'Accounts & Cards', icon: Wallet },
                 { path: '/insights', label: 'Insights & AI', icon: BarChart2 },
                 { path: '/notifications', label: unreadCount > 0 ? `Alerts (${unreadCount})` : 'Notifications', icon: Bell },

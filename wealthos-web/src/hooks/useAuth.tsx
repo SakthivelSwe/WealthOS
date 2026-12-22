@@ -15,6 +15,7 @@ interface AuthContextType {
   signUpWithPassword: (email: string, password: string) => Promise<{ error: Error | null; user?: User | null; hasSession?: boolean }>;
   sendPasswordReset: (email: string) => Promise<{ error: Error | null }>;
   updatePassword: (newPassword: string) => Promise<{ error: Error | null }>;
+  cancelRecovery: () => void;
   loginAsDemo: () => void;
   signOut: () => Promise<void>;
   deleteAllUserData: () => Promise<{ error: Error | null }>;
@@ -229,34 +230,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // 2. Dev/demo fallback – for phone or localhost dev without Supabase key
-    if (isDemoFallback && demoPendingPhone === target) {
-      if (isEmail) {
-        const rawId = 'usr_' + btoa(target).replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
-        const emailUser: User = {
-          id: rawId,
-          email: target,
-          app_metadata: { provider: 'email' },
-          user_metadata: { email: target, name: target.split('@')[0] },
-          aud: 'authenticated',
-          created_at: new Date().toISOString(),
-        } as unknown as User;
-
-        const emailSession: Session = {
-          access_token: 'local-dev-token',
-          token_type: 'bearer',
-          expires_in: 31536000,
-          refresh_token: 'local-dev-refresh',
-          user: emailUser,
-        } as unknown as Session;
-
-        localStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(emailUser));
-        setSession(emailSession);
-        setDemoPendingPhone(null);
-        setIsDemoFallback(false);
-        return { error: null };
-      }
-
+    // 2. Local dev fallback ONLY (never active in production builds or for email accounts)
+    if (import.meta.env.DEV && !isSupabaseConfigured && isDemoFallback && demoPendingPhone === target && !isEmail) {
       if (token !== '123456') {
         return { error: new Error('Dev OTP is 123456 (SMS provider not configured in Supabase)') };
       }
@@ -398,8 +373,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [formatAuthError]);
 
+  const clearUrlRecoveryParam = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    if (window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
+
+  const cancelRecovery = useCallback(() => {
+    setIsPasswordRecovery(false);
+    clearUrlRecoveryParam();
+  }, [clearUrlRecoveryParam]);
+
   const updatePassword = useCallback(async (newPassword: string) => {
     try {
+      if (!isSupabaseConfigured) {
+        return { error: new Error('Cloud authentication is not configured in this environment.') };
+      }
       if (!newPassword || newPassword.length < 6) {
         return { error: new Error('Password must be at least 6 characters.') };
       }
@@ -408,14 +398,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: new Error(formatAuthError(error.message, error.name)) };
       }
       setIsPasswordRecovery(false);
-      if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) {
-        window.history.replaceState(null, '', window.location.pathname);
-      }
+      clearUrlRecoveryParam();
       return { error: null };
     } catch (err: any) {
       return { error: new Error(formatAuthError(err?.message, err?.name, 'Failed to update password.')) };
     }
-  }, [formatAuthError]);
+  }, [formatAuthError, clearUrlRecoveryParam]);
 
   const loginAsDemo = useCallback(() => {
     const demoUser: User = {
@@ -437,96 +425,151 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } as unknown as Session);
   }, []);
 
+  const clearUserLocalCaches = useCallback((targetUserId?: string) => {
+    try {
+      localStorage.removeItem(DEMO_SESSION_KEY);
+      const prefixes = targetUserId
+        ? [`wealthos_v2_${targetUserId}_`, `wealthos_cooldown_wishlist_${targetUserId}`, `wealthos_upi_lite_per_txn_${targetUserId}`, `wealthos_upi_lite_balance_cap_${targetUserId}`, `wealthos_last_nightly_checkin_${targetUserId}`]
+        : ['wealthos_v2_'];
+      const legacySensitiveKeys = new Set([
+        'wealthos_cooldown_wishlist',
+        'wealthos_upi_lite_per_txn',
+        'wealthos_upi_lite_balance_cap',
+        'wealthos_last_nightly_checkin',
+      ]);
+      Object.keys(localStorage)
+        .filter(k => legacySensitiveKeys.has(k) || prefixes.some(p => k.startsWith(p)))
+        .forEach(k => localStorage.removeItem(k));
+    } catch (_) {}
+  }, []);
+
   const signOut = useCallback(async () => {
+    const uid = session?.user?.id;
     try {
       await supabase.auth.signOut();
     } catch (_) {}
-    localStorage.removeItem(DEMO_SESSION_KEY);
+    clearUserLocalCaches(uid);
     setSession(null);
     setIsDemoFallback(false);
-  }, []);
+    setIsPasswordRecovery(false);
+    clearUrlRecoveryParam();
+  }, [session?.user?.id, clearUserLocalCaches, clearUrlRecoveryParam]);
 
   const deleteAllUserData = useCallback(async () => {
     if (!session?.user?.id) return { error: new Error('Not authenticated') };
     const userId = session.user.id;
     const isDemoUser = session.user.id.startsWith('00000000-0000-') || session.user.id.startsWith('usr_');
 
-    const failedTables: string[] = [];
+    if (!isDemoUser && isSupabaseConfigured) {
+      // 1. Prefer server-side delete-account Edge Function which removes Storage objects,
+      // PostgreSQL tables, AND auth.users permanently.
+      let fnHandledDeletion = false;
+      try {
+        const { data: fnData, error: fnErr } = await supabase.functions.invoke('delete-account', {
+          body: { confirm: 'DELETE_MY_ACCOUNT' },
+        });
+        if (!fnErr && fnData?.deleted) {
+          fnHandledDeletion = true;
+        } else if (fnErr) {
+          const msg = (fnErr.message || '').toLowerCase();
+          const status = (fnErr as any)?.context?.status;
+          const isNotDeployed = status === 404 || msg.includes('404') || msg.includes('not found');
+          if (!isNotDeployed) {
+            return {
+              error: new Error(`Account deletion failed: ${fnErr.message}. Local data preserved for recovery.`),
+            };
+          }
+        }
+      } catch (e: any) {
+        const msg = (e?.message || '').toLowerCase();
+        if (!msg.includes('404') && !msg.includes('not found')) {
+          return {
+            error: new Error(`Account deletion could not reach server: ${e?.message || 'network error'}. Local data preserved.`),
+          };
+        }
+      }
 
-    if (!isDemoUser) {
-      // Delete all user data from Supabase in reverse dependency order
-      const tables = [
-        'mandates',
-        'merchant_rules',
-        'sinking_funds',
-        'salary_cycles',
-        'user_financial_profiles',
-        'user_monthly_plans',
-        'user_notifications',
-        'user_journal_entries',
-        'user_transactions',
-        'user_budgets',
-        'user_recurring_transactions',
-        'user_chit_funds',
-        'user_debts',
-        'user_goals',
-        'user_accounts',
-        'user_categories',
-        'user_settings',
-      ];
+      if (!fnHandledDeletion) {
+        // Fallback when delete-account Edge Function is not yet deployed on older environments
+        const failedTables: string[] = [];
+        const tables = [
+          'mandates',
+          'merchant_rules',
+          'sinking_funds',
+          'salary_cycles',
+          'user_financial_profiles',
+          'user_monthly_plans',
+          'user_notifications',
+          'user_journal_entries',
+          'user_transactions',
+          'user_budgets',
+          'user_recurring_transactions',
+          'user_chit_funds',
+          'user_debts',
+          'user_goals',
+          'user_accounts',
+          'user_categories',
+          'user_settings',
+          'backup_objects',
+          'sync_metadata',
+          'ai_usage',
+          'profiles',
+        ];
 
-      for (const table of tables) {
-        try {
-          const { error } = await supabase.from(table).delete().eq('user_id', userId);
-          if (error) {
-            const isMissing =
-              error.code === 'PGRST205' ||
-              error.code === '42P01' ||
-              error.message?.toLowerCase().includes('schema cache') ||
-              error.message?.toLowerCase().includes('could not find the table') ||
-              error.message?.toLowerCase().includes('does not exist');
-            if (!isMissing) {
-              console.error(`Failed to delete from ${table}:`, error.message);
-              failedTables.push(`${table} (${error.message})`);
-            } else {
-              console.warn(`Table ${table} not found in database, skipping.`);
+        for (const table of tables) {
+          try {
+            const col = table === 'profiles' ? 'id' : 'user_id';
+            const { error } = await supabase.from(table).delete().eq(col, userId);
+            if (error) {
+              const isMissing =
+                error.code === 'PGRST205' ||
+                error.code === '42P01' ||
+                error.message?.toLowerCase().includes('schema cache') ||
+                error.message?.toLowerCase().includes('could not find the table') ||
+                error.message?.toLowerCase().includes('does not exist');
+              if (!isMissing) {
+                console.error(`Failed to delete from ${table}:`, error.message);
+                failedTables.push(`${table} (${error.message})`);
+              }
+            }
+          } catch (e: any) {
+            const msg = e?.message?.toLowerCase() || '';
+            if (!msg.includes('schema cache') && !msg.includes('does not exist')) {
+              failedTables.push(`${table} (${e?.message || 'network error'})`);
             }
           }
-        } catch (e: any) {
-          const msg = e?.message?.toLowerCase() || '';
-          if (!msg.includes('schema cache') && !msg.includes('does not exist')) {
-            console.error(`Exception deleting from ${table}:`, e);
-            failedTables.push(`${table} (${e?.message || 'network error'})`);
-          }
         }
-      }
 
-      // Purge any encrypted backup objects stored in Supabase Storage for this user
-      // Storage cleanup failures are tracked and reported — not silently swallowed.
-      try {
-        const { data: files, error: listErr } = await supabase.storage.from('backups').list(userId);
-        if (listErr) {
-          const isBucketNotFound = listErr.message?.toLowerCase().includes('bucket not found') || (listErr as any).statusCode === 404;
-          if (!isBucketNotFound) {
-            failedTables.push(`storage/backups/list (${listErr.message})`);
+        try {
+          let offset = 0;
+          while (true) {
+            const { data: files, error: listErr } = await supabase.storage.from('backups').list(userId, { limit: 1000, offset });
+            if (listErr) {
+              const isBucketNotFound = listErr.message?.toLowerCase().includes('bucket not found') || (listErr as any).statusCode === 404;
+              if (!isBucketNotFound) {
+                failedTables.push(`storage/backups/list (${listErr.message})`);
+              }
+              break;
+            }
+            if (!files || files.length === 0) break;
+            const paths = files.map(f => `${userId}/${f.name}`);
+            const { error: storageErr } = await supabase.storage.from('backups').remove(paths);
+            if (storageErr) {
+              failedTables.push(`storage/backups/remove (${storageErr.message})`);
+              break;
+            }
+            if (files.length < 1000) break;
+            offset += files.length;
           }
-        } else if (files && files.length > 0) {
-          const paths = files.map(f => `${userId}/${f.name}`);
-          const { error: storageErr } = await supabase.storage.from('backups').remove(paths);
-          if (storageErr) {
-            // This is a real failure — user's backup files remain in cloud storage.
-            failedTables.push(`storage/backups/remove (${storageErr.message})`);
-          }
+        } catch (storageErr: any) {
+          failedTables.push(`storage/backups (${storageErr?.message || 'unexpected error'})`);
         }
-      } catch (storageErr: any) {
-        failedTables.push(`storage/backups (${storageErr?.message || 'unexpected error'})`);
-      }
 
-      // If cloud deletion failed, preserve local data so user does not suffer unrecoverable data loss
-      if (failedTables.length > 0) {
-        return {
-          error: new Error(`Cloud deletion could not complete for: ${failedTables.join(', ')}. Local data preserved for recovery. Please retry.`),
-        };
+        if (failedTables.length > 0) {
+          return {
+            error: new Error(`Cloud deletion could not complete for: ${failedTables.join(', ')}. Local data preserved for recovery. Please retry.`),
+          };
+        }
       }
     }
 
@@ -535,12 +578,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut();
     } catch (_) {}
 
-    const keysToRemove = Object.keys(localStorage).filter(k => k.startsWith('wealthos'));
+    const keysToRemove = Object.keys(localStorage).filter(k => k.startsWith('wealthos') && k !== 'wealthos_theme');
     keysToRemove.forEach(k => localStorage.removeItem(k));
     setSession(null);
     setIsDemoFallback(false);
+    setIsPasswordRecovery(false);
+    clearUrlRecoveryParam();
     return { error: null };
-  }, [session]);
+  }, [session, clearUrlRecoveryParam]);
 
   return (
     <AuthContext.Provider value={{
@@ -556,6 +601,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUpWithPassword,
       sendPasswordReset,
       updatePassword,
+      cancelRecovery,
       loginAsDemo,
       signOut,
       deleteAllUserData,

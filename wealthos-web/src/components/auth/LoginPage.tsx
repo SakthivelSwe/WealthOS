@@ -28,6 +28,7 @@ export function LoginPage() {
     signUpWithPassword,
     sendPasswordReset,
     updatePassword,
+    cancelRecovery,
     loginAsDemo,
   } = useAuth();
   const [email, setEmail] = useState('');
@@ -86,7 +87,7 @@ export function LoginPage() {
         setError('Password must be at least 6 characters');
         return;
       }
-      if (confirmSignUpPassword && password !== confirmSignUpPassword) {
+      if (password !== confirmSignUpPassword) {
         setError('Passwords do not match');
         return;
       }
@@ -253,6 +254,15 @@ export function LoginPage() {
             )}
             <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%' }}>
               {loading ? <Loader2 size={18} className="spinner" /> : <><KeyRound size={16} /> Save Password &amp; Sign In</>}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={loading}
+              onClick={cancelRecovery}
+              style={{ width: '100%', marginTop: 8 }}
+            >
+              Cancel &amp; Return to Sign In
             </button>
           </form>
         ) : (

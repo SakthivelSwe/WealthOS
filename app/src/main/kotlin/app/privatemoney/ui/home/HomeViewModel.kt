@@ -149,7 +149,8 @@ class HomeViewModel(
                 .filter { it.account.accountRole == "DAILY_UPI_SPEND" || it.account.accountRole == "INCOME_VAULT" }
                 .sumOf { maxOf(0L, it.currentBalanceMinor) }
             val effectiveSpendable = if (vaultAndUpiBalance > 0L) vaultAndUpiBalance else liquid
-            val defaultThreshold = minOf(200000L, if (settings.fixedBaselinePaise != null) settings.fixedBaselinePaise!! / 10L else 200000L)
+            val baselineCap = settings.fixedBaselinePaise
+            val defaultThreshold = minOf(200000L, if (baselineCap != null) baselineCap / 10L else 200000L)
             val survivalThreshold = settings.survivalThresholdPaise ?: defaultThreshold
             val isSurvival = effectiveSpendable in 1..survivalThreshold
 

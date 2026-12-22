@@ -1,0 +1,47 @@
+{
+  "description": "Shared test vectors for extended EMI & Loan Comparison (processing fee, GST, 0% interest, offer comparison)",
+  "offers": [
+    {
+      "id": "offer_a",
+      "lenderLabel": "Offer A (11% / 24m)",
+      "principalMinor": 20000000,
+      "annualRateBps": 1100,
+      "tenureMonths": 24,
+      "processingFeeMinor": 200000,
+      "gstOnFeeBps": 1800,
+      "additionalChargesMinor": 50000,
+      "repaymentMethod": "REDUCING_BALANCE",
+      "firstPaymentDate": "2027-01-05"
+    },
+    {
+      "id": "offer_b",
+      "lenderLabel": "Offer B (13% / 36m)",
+      "principalMinor": 20000000,
+      "annualRateBps": 1300,
+      "tenureMonths": 36,
+      "processingFeeMinor": 300000,
+      "gstOnFeeBps": 1800,
+      "additionalChargesMinor": 0,
+      "repaymentMethod": "REDUCING_BALANCE",
+      "firstPaymentDate": "2027-01-05"
+    },
+    {
+      "id": "offer_zero",
+      "lenderLabel": "Zero-Interest Family/Employer Loan",
+      "principalMinor": 10000000,
+      "annualRateBps": 0,
+      "tenureMonths": 12,
+      "processingFeeMinor": 0,
+      "gstOnFeeBps": 0,
+      "additionalChargesMinor": 0,
+      "repaymentMethod": "ZERO_INTEREST",
+      "firstPaymentDate": "2027-01-05"
+    }
+  ],
+  "budgetContext": {
+    "monthlyIncomeMinor": 10000000,
+    "existingEmisMinor": 1000000,
+    "regularMonthlyExpensesMinor": 4500000,
+    "declaredRepaymentBudgetMinor": 1000000
+  }
+}

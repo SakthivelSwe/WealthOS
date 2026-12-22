@@ -6,8 +6,22 @@ import { User, Shield, Database, Download, Upload, LogOut, Eye, EyeOff, Phone, S
 import { SUPABASE_URL_VALUE } from '../../lib/supabase';
 import { createEncryptedBackupEnvelope, decryptBackupEnvelope } from '../../lib/backupCrypto';
 
+function localDateIso(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function SettingsPage() {
-  const { settings, updateSettings, accounts, categories, transactions, journalEntries, goals, debts, chitFunds, recurringTxns, budgets, importAllData, refresh, cloudConnected } = useData();
+  const {
+    settings, updateSettings, accounts, categories, transactions, journalEntries,
+    goals, debts, chitFunds, recurringTxns, budgets, importAllData, refresh, cloudConnected,
+    lifeEvents, lifeEventDates, lifeEventCategories, lifeEventCategoryBudgets, lifeEventVendors,
+    lifeEventExpenses, lifeEventPayments, lifeEventContributions, lifeEventSavingsAllocations,
+    lifeEventFundingScenarios, lifeEventLoanOffers, lifeEventAttachments,
+  } = useData();
   const { user, isDemo, signOut, deleteAllUserData } = useAuth();
   const [activeSection, setActiveSection] = useState('profile');
   const [saved, setSaved] = useState(false);
@@ -51,7 +65,8 @@ export function SettingsPage() {
   const [currency, setCurrency] = useState(settings?.currency || 'INR');
 
   // Budget
-  const [incomeStr, setIncomeStr] = useState(settings ? String(settings.basis_income_minor / 100) : '');
+  const initialDivisor = Math.pow(10, getCurrencyInfo(settings?.currency || 'INR').minorUnit);
+  const [incomeStr, setIncomeStr] = useState(settings ? String(settings.basis_income_minor / initialDivisor) : '');
   const [needsPct, setNeedsPct] = useState(settings?.needs_pct || 50);
   const [wantsPct, setWantsPct] = useState(settings?.wants_pct || 30);
   const [savingsPct, setSavingsPct] = useState(settings?.savings_pct || 20);
@@ -65,7 +80,10 @@ export function SettingsPage() {
     if (settings) {
       if (settings.user_name) setUserName(settings.user_name);
       if (settings.currency) setCurrency(settings.currency);
-      if (settings.basis_income_minor !== undefined) setIncomeStr(String(settings.basis_income_minor / 100));
+      if (settings.basis_income_minor !== undefined) {
+        const div = Math.pow(10, getCurrencyInfo(settings.currency || currency).minorUnit);
+        setIncomeStr(String(settings.basis_income_minor / div));
+      }
       if (settings.needs_pct !== undefined) setNeedsPct(settings.needs_pct);
       if (settings.wants_pct !== undefined) setWantsPct(settings.wants_pct);
       if (settings.savings_pct !== undefined) setSavingsPct(settings.savings_pct);
@@ -101,8 +119,8 @@ export function SettingsPage() {
       setExportError('Vault passphrase cannot be empty.');
       return;
     }
-    if (trimmedPin.length < 4) {
-      setExportError('Passphrase must be at least 4 characters long.');
+    if (trimmedPin.length < 6) {
+      setExportError('Passphrase must be at least 6 characters long for cross-platform vault compatibility.');
       return;
     }
     if (trimmedPin !== exportPassphraseConfirm.trim()) {
@@ -125,13 +143,25 @@ export function SettingsPage() {
         recurring: recurringTxns,
         budgets: budgets || [],
         settings: settings || null,  // F-01 fix: include settings in encrypted backup
+        life_events: lifeEvents || [],
+        life_event_dates: lifeEventDates || [],
+        life_event_categories: lifeEventCategories || [],
+        life_event_category_budgets: lifeEventCategoryBudgets || [],
+        life_event_vendors: lifeEventVendors || [],
+        life_event_expenses: lifeEventExpenses || [],
+        life_event_payments: lifeEventPayments || [],
+        life_event_contributions: lifeEventContributions || [],
+        life_event_savings_allocations: lifeEventSavingsAllocations || [],
+        life_event_funding_scenarios: lifeEventFundingScenarios || [],
+        life_event_loan_offers: lifeEventLoanOffers || [],
+        life_event_attachments: lifeEventAttachments || [],
       };
       const envelope = await createEncryptedBackupEnvelope(payload, trimmedPin);
       const blob = new Blob([envelope.buffer as ArrayBuffer], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `wealthos-backup-${new Date().toISOString().slice(0, 10)}.wosenc`;
+      a.download = `wealthos-backup-${localDateIso()}.wosenc`;
       a.click();
       URL.revokeObjectURL(url);
       setShowExportModal(false);
@@ -159,6 +189,18 @@ export function SettingsPage() {
       recurring: recurringTxns,
       recurringTxns,
       budgets: budgets || [],
+      life_events: lifeEvents || [],
+      life_event_dates: lifeEventDates || [],
+      life_event_categories: lifeEventCategories || [],
+      life_event_category_budgets: lifeEventCategoryBudgets || [],
+      life_event_vendors: lifeEventVendors || [],
+      life_event_expenses: lifeEventExpenses || [],
+      life_event_payments: lifeEventPayments || [],
+      life_event_contributions: lifeEventContributions || [],
+      life_event_savings_allocations: lifeEventSavingsAllocations || [],
+      life_event_funding_scenarios: lifeEventFundingScenarios || [],
+      life_event_loan_offers: lifeEventLoanOffers || [],
+      life_event_attachments: lifeEventAttachments || [],
       exportedAt: new Date().toISOString(),
       version: '1.0',
     };
@@ -166,7 +208,7 @@ export function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `wealthos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `wealthos-backup-${localDateIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -174,8 +216,8 @@ export function SettingsPage() {
   const sanitizeCsvCell = (value: string | number | null | undefined): string => {
     if (value === null || value === undefined) return '""';
     let str = String(value);
-    // Mitigate CSV / spreadsheet formula injection
-    if (/^[=+\-@\t\r]/.test(str)) {
+    // Mitigate CSV / spreadsheet formula injection including leading whitespace or control characters
+    if (/^[\s\u0000-\u001F]*[=+\-@]|^[\t\r\n]/.test(str)) {
       str = `'${str}`;
     }
     // RFC 4180 double-quote escaping: " becomes ""
@@ -209,14 +251,23 @@ export function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `wealthos-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `wealthos-transactions-${localDateIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
+  const MAX_BACKUP_FILE_BYTES = 50 * 1024 * 1024;
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (file.size > MAX_BACKUP_FILE_BYTES) {
+      setImportStatus('Backup file exceeds the 50 MB maximum safety limit.');
+      setTimeout(() => setImportStatus(null), 5000);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
 
     if (file.name.endsWith('.wosenc')) {
       setPendingImportFile(file);
@@ -262,6 +313,11 @@ export function SettingsPage() {
     const pin = importPassphrase.trim();
     if (!pin) {
       setImportPassphraseError('Please enter the vault passphrase.');
+      return;
+    }
+
+    if (pendingImportFile.size > MAX_BACKUP_FILE_BYTES) {
+      setImportPassphraseError('Backup file exceeds the 50 MB maximum safety limit.');
       return;
     }
 
@@ -387,13 +443,16 @@ export function SettingsPage() {
       <div className="settings-grid-layout">
         {/* Nav Tabs */}
         <div>
-          <div className="cyber-card" style={{ padding: 8 }}>
+          <div className="cyber-card" style={{ padding: 8 }} role="tablist" aria-label="Settings sections">
             {sections.map(s => {
               const Icon = s.icon;
               const isActive = activeSection === s.id;
               return (
                 <button
                   key={s.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
                   onClick={() => setActiveSection(s.id)}
                   style={{
                     width: '100%',
@@ -825,7 +884,7 @@ export function SettingsPage() {
               </label>
               <input
                 type={showExportPassphrase ? 'text' : 'password'}
-                placeholder="Enter a strong passphrase (min 4 characters)"
+                placeholder="Enter a strong passphrase (min 6 characters)"
                 value={exportPassphrase}
                 onChange={e => setExportPassphrase(e.target.value)}
                 autoFocus

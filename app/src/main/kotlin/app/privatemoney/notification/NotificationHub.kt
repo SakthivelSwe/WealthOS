@@ -29,6 +29,7 @@ object NotificationHub {
     const val ACTION_ADD_EXPENSE = "action_add_expense"
     const val ACTION_REVIEW_DAY = "action_review_day"
     const val ACTION_VIEW_PLANS = "action_view_plans"
+    const val ACTION_VIEW_LIFE_EVENTS = "action_view_life_events"
     const val ACTION_VIEW_BACKUP = "action_view_backup"
     const val ACTION_CATCH_UP = "action_catch_up"
 
@@ -114,12 +115,21 @@ object NotificationHub {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val publicNotification9Pm = NotificationCompat.Builder(context, CHANNEL_DAILY_CHECKIN)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("WealthOS Reminder")
+            .setContentText("Daily check-in reminder.")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
         val notification = NotificationCompat.Builder(context, CHANNEL_DAILY_CHECKIN)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Evening Money Check-in (9:00 PM) 🌙")
             .setContentText("Log today's cash, UPI & card expenses before you unwind.")
             .setStyle(NotificationCompat.BigTextStyle().bigText("Keep your financial clarity intact. Take 30 seconds to record what you spent today or review unlogged days."))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicNotification9Pm)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(reviewPendingIntent)
@@ -155,12 +165,21 @@ object NotificationHub {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val publicNotification10Pm = NotificationCompat.Builder(context, CHANNEL_DAILY_CHECKIN)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("WealthOS Nightly Check-in")
+            .setContentText("Daily financial wrap-up reminder.")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
         val notification = NotificationCompat.Builder(context, CHANNEL_DAILY_CHECKIN)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Nightly Wealth Wrap-up (10:00 PM) 🔒")
             .setContentText("Did you record all spends today? Lock in your daily peace of mind.")
             .setStyle(NotificationCompat.BigTextStyle().bigText("Review your daily pacing and ensure all cash & bank accounts are balanced before heading to sleep."))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicNotification10Pm)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(reviewPendingIntent)
@@ -258,6 +277,60 @@ object NotificationHub {
             .setContentIntent(pendingIntent)
             .build()
 
-        NotificationManagerCompat.from(context).notify(description.hashCode(), notification)
+        val notifId = 3000 + kotlin.math.abs("$title|$description|$amountMinor".hashCode() % 100000)
+        NotificationManagerCompat.from(context).notify(notifId, notification)
+    }
+
+    /**
+     * Privacy-safe reminder for Life Events & Marriage Planner (vendor/expense due dates,
+     * monthly savings reminders, or budget overspend alerts). Deduplicates by stable key.
+     */
+    fun sendLifeEventReminder(
+        context: Context,
+        settings: AppSettings,
+        dedupKey: String,
+        title: String,
+        privateDetail: String,
+    ) {
+        if (isQuietHours(settings)) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            putExtra(EXTRA_ACTION, ACTION_VIEW_LIFE_EVENTS)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context, 109, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val publicNotification = NotificationCompat.Builder(context, CHANNEL_BILLS)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("WealthOS Event Reminder")
+            .setContentText("You have an upcoming milestone or payment reminder.")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
+        val bodyText = if (settings.maskAmounts) {
+            "Tap to review your upcoming life event plan reminder."
+        } else {
+            privateDetail
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_BILLS)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(bodyText)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicNotification)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        val notifId = 4000 + kotlin.math.abs(dedupKey.hashCode() % 100000)
+        NotificationManagerCompat.from(context).notify(notifId, notification)
     }
 }

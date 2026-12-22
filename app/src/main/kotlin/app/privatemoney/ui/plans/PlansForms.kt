@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -385,17 +386,19 @@ fun AddChitFundDialog(
 @Composable
 fun AddRecurringTxnDialog(
     currency: Currency = Currency.INR,
+    accounts: List<app.privatemoney.data.local.AccountEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (type: String, amountMinor: Long, currency: String, accountId: String, categoryId: String?, desc: String?, freq: String, nextRun: String, autoPost: Boolean) -> Unit,
 ) {
     var type by remember { mutableStateOf("EXPENSE") }
     var amount by remember { mutableStateOf("") }
-    var accountId by remember { mutableStateOf("default_account") }
+    var accountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
     var desc by remember { mutableStateOf("") }
     var freq by remember { mutableStateOf("MONTHLY") }
     var nextRun by remember { mutableStateOf(LocalDate.now().plusMonths(1).toString()) }
     var autoPost by remember { mutableStateOf(false) }
     val sym = MoneyFormat.symbol(currency)
+    var accountExpanded by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -414,6 +417,33 @@ fun AddRecurringTxnDialog(
                 OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount ($sym)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = freq, onValueChange = { freq = it }, label = { Text("Frequency (DAILY / WEEKLY / MONTHLY / YEARLY)") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = nextRun, onValueChange = { nextRun = it }, label = { Text("Next Run Date (YYYY-MM-DD)") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+
+                if (accounts.isNotEmpty()) {
+                    val selectedAcct = accounts.find { it.id == accountId } ?: accounts.first()
+                    androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { accountExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Account: ${selectedAcct.name} (${selectedAcct.currency})")
+                        }
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = accountExpanded,
+                            onDismissRequest = { accountExpanded = false },
+                        ) {
+                            accounts.forEach { acct ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("${acct.name} (${acct.currency})") },
+                                    onClick = {
+                                        accountId = acct.id
+                                        accountExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -438,9 +468,10 @@ fun AddRecurringTxnDialog(
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = {
-                        val amt = runCatching { app.privatemoney.domain.model.Money.parse(amount, currency).amountMinor }.getOrDefault(0L)
-                        if (amt > 0) {
-                            onSave(type, amt, currency.code, accountId, null, desc, freq, nextRun, autoPost)
+                        val amt = runCatching { app.privatemoney.domain.model.Money.parseIndian(amount, currency).amountMinor }.getOrDefault(0L)
+                        val resolvedAccountId = accountId.ifBlank { accounts.firstOrNull()?.id ?: "" }
+                        if (amt > 0 && resolvedAccountId.isNotBlank()) {
+                            onSave(type, amt, currency.code, resolvedAccountId, null, desc, freq, nextRun, autoPost)
                             onDismiss()
                         }
                     }, shape = RoundedCornerShape(10.dp)) {

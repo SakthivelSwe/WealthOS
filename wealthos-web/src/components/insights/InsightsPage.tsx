@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useData } from '../../hooks/useData';
 import { useAuth } from '../../hooks/useAuth';
-import { formatMoney, getCategoryDisplayName } from '../../types';
+import { formatMoney, getCategoryDisplayName, getCurrencyInfo } from '../../types';
 import { Tilt3DCard } from '../shared/Tilt3DCard';
 import { BehaviouralGuardrailsCard } from '../shared/BehaviouralGuardrailsCard';
 import { analyzeCycleForensics } from '../../lib/forensics';
@@ -64,6 +64,8 @@ export function InsightsPage() {
   const { transactions, categories, settings, accounts, salaryCycles, financialProfile, dailyUpiMeter } = useData();
   const { isDemo } = useAuth();
   const currency = settings?.currency || 'INR';
+  const currencyInfo = getCurrencyInfo(currency);
+  const currencyDivisor = Math.pow(10, currencyInfo.minorUnit);
   const masked = settings?.mask_amounts || false;
   const userCity = (settings as any)?.city || 'Chennai';
 
@@ -85,8 +87,8 @@ export function InsightsPage() {
   const label = period === 'month' ? format(now, 'MMMM yyyy') : `Last ${periodMonths} months`;
 
   const periodTxns = useMemo(() =>
-    transactions.filter(t => !t.deleted_at && t.local_date >= fromDate && t.local_date <= toDate),
-    [transactions, fromDate, toDate]
+    transactions.filter(t => !t.deleted_at && (!t.currency || t.currency === currency) && t.local_date >= fromDate && t.local_date <= toDate),
+    [transactions, currency, fromDate, toDate]
   );
 
   const totalExpense = periodTxns.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + t.amount_minor, 0);
@@ -102,10 +104,10 @@ export function InsightsPage() {
       const mEnd = format(endOfMonth(d), 'yyyy-MM-dd');
       const income = periodTxns.filter(t => t.type === 'INCOME' && t.local_date >= mStart && t.local_date <= mEnd).reduce((s, t) => s + t.amount_minor, 0);
       const expense = periodTxns.filter(t => t.type === 'EXPENSE' && t.local_date >= mStart && t.local_date <= mEnd).reduce((s, t) => s + t.amount_minor, 0);
-      months.push({ month: format(d, 'MMM'), income: income / 100, expense: expense / 100, net: (income - expense) / 100 });
+      months.push({ month: format(d, 'MMM'), income: income / currencyDivisor, expense: expense / currencyDivisor, net: (income - expense) / currencyDivisor });
     }
     return months;
-  }, [periodTxns, periodMonths, now]);
+  }, [periodTxns, periodMonths, now, currencyDivisor]);
 
   // Category breakdown
   const categoryBreakdown = useMemo(() => {
@@ -122,12 +124,12 @@ export function InsightsPage() {
     return Array.from(catMap.entries())
       .map(([name, val], idx) => ({
         name,
-        value: val / 100,
+        value: val / currencyDivisor,
         pct: total > 0 ? ((val / total) * 100).toFixed(1) : '0',
         color: COLORS[idx % COLORS.length],
       }))
       .sort((a, b) => b.value - a.value);
-  }, [periodTxns, categories]);
+  }, [periodTxns, categories, currencyDivisor]);
 
   // Needs, wants, savings breakdown
   const nwsBreakdown = useMemo(() => {
@@ -136,11 +138,11 @@ export function InsightsPage() {
     const savings = periodTxns.filter(t => t.type === 'EXPENSE' && t.need_want === 'SAVING').reduce((s, t) => s + t.amount_minor, 0);
     const base = totalIncome > 0 ? totalIncome : (needs + wants + savings);
     return [
-      { name: 'Needs', value: needs / 100, pctOfIncome: base > 0 ? ((needs / base) * 100).toFixed(1) : '0', color: 'var(--neon-cyan)' },
-      { name: 'Wants', value: wants / 100, pctOfIncome: base > 0 ? ((wants / base) * 100).toFixed(1) : '0', color: 'var(--neon-purple)' },
-      { name: 'Savings/SIPs', value: savings / 100, pctOfIncome: base > 0 ? ((savings / base) * 100).toFixed(1) : '0', color: 'var(--neon-emerald)' },
+      { name: 'Needs', value: needs / currencyDivisor, pctOfIncome: base > 0 ? ((needs / base) * 100).toFixed(1) : '0', color: 'var(--neon-cyan)' },
+      { name: 'Wants', value: wants / currencyDivisor, pctOfIncome: base > 0 ? ((wants / base) * 100).toFixed(1) : '0', color: 'var(--neon-purple)' },
+      { name: 'Savings/SIPs', value: savings / currencyDivisor, pctOfIncome: base > 0 ? ((savings / base) * 100).toFixed(1) : '0', color: 'var(--neon-emerald)' },
     ].filter(item => item.value > 0);
-  }, [periodTxns, totalIncome]);
+  }, [periodTxns, totalIncome, currencyDivisor]);
 
   // Category comparison: this month vs last month
   const categoryComparison = useMemo(() => {
@@ -153,7 +155,7 @@ export function InsightsPage() {
     const thisMonthMap = new Map<string, number>();
     const lastMonthMap = new Map<string, number>();
 
-    transactions.filter(t => t.type === 'EXPENSE' && !t.deleted_at && t.category_id).forEach(t => {
+    transactions.filter(t => t.type === 'EXPENSE' && !t.deleted_at && (!t.currency || t.currency === currency) && t.category_id).forEach(t => {
       if (t.local_date >= thisMonthStart && t.local_date <= thisMonthEnd) {
         thisMonthMap.set(t.category_id!, (thisMonthMap.get(t.category_id!) || 0) + t.amount_minor);
       } else if (t.local_date >= lastMonthStart && t.local_date <= lastMonthEnd) {
@@ -870,14 +872,24 @@ export function InsightsPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {groundingSources.map((s, idx) => {
-                      const linkUrl = s.uri || s.url;
+                      const rawUrl = s.uri || s.url;
+                      if (!rawUrl) return null;
+                      let linkUrl: string | null = null;
+                      try {
+                        const parsed = new URL(rawUrl);
+                        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                          linkUrl = parsed.toString();
+                        }
+                      } catch {
+                        linkUrl = null;
+                      }
                       if (!linkUrl) return null;
                       return (
                         <a
                           key={idx}
                           href={linkUrl}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           style={{
                             fontSize: '0.72rem',
                             display: 'inline-flex',

@@ -71,7 +71,7 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
     e.preventDefault();
     if (loading) return;
     setError('');
-    if (!amount || parseFloat(amount) <= 0) { setError('Enter a valid positive amount.'); return; }
+    if (!amount || parseMoney(amount, currency) <= 0) { setError('Enter a valid positive amount.'); return; }
     if (!accountId) { setError('Select an account.'); return; }
     if (type === 'TRANSFER') {
       if (!toAccountId) { setError('Select a destination account for the transfer.'); return; }

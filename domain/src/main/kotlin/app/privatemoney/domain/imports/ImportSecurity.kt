@@ -107,7 +107,10 @@ object CsvFormat {
      * single quote, then applies RFC 4180 quoting. Do NOT use for numeric columns.
      */
     fun escapeText(value: String): String {
-        val safe = if (value.isNotEmpty() && value[0] in FORMULA_TRIGGERS) "'$value" else value
+        val stripped = value.trimStart(' ', '\t', '\r', '\n')
+        val needsPrefix = (value.isNotEmpty() && value[0] in FORMULA_TRIGGERS) ||
+            (stripped.isNotEmpty() && stripped[0] in FORMULA_TRIGGERS)
+        val safe = if (needsPrefix) "'$value" else value
         return quote(safe)
     }
 

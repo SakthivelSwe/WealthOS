@@ -437,7 +437,12 @@ private fun PlansScreen(
         AddChitFundDialog(currency = uiState.currency, onDismiss = { showAddChitFund = false }, onSave = viewModel::createChitFund)
     }
     if (showAddRecurring) {
-        AddRecurringTxnDialog(currency = uiState.currency, onDismiss = { showAddRecurring = false }, onSave = viewModel::createRecurringTxn)
+        AddRecurringTxnDialog(
+            currency = uiState.currency,
+            accounts = uiState.accounts,
+            onDismiss = { showAddRecurring = false },
+            onSave = viewModel::createRecurringTxn,
+        )
     }
 }
 

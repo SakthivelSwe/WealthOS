@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useData } from '../../hooks/useData';
+import { useAuth } from '../../hooks/useAuth';
 import { formatMoney } from '../../types';
 import {
   X,
@@ -20,6 +21,8 @@ interface NightlyCheckInModalProps {
 
 export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
   const { transactions, dailyUpiMeter, settings, updateTransaction } = useData();
+  const { user, isDemo } = useAuth();
+  const uid = user?.id || (isDemo ? 'demo_user' : 'guest_user');
   const currency = settings?.currency || 'INR';
   const masked = settings?.mask_amounts || false;
 
@@ -47,15 +50,15 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
     [todayTxns]
   );
 
-  // Cooldown wishlist from localStorage
+  // Cooldown wishlist from localStorage (scoped by user)
   const cooldownItems = useMemo(() => {
     try {
-      const stored = localStorage.getItem('wealthos_cooldown_wishlist');
+      const stored = localStorage.getItem(`wealthos_cooldown_wishlist_${uid}`);
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
     }
-  }, []);
+  }, [uid]);
 
   const [taggedMap, setTaggedMap] = useState<Record<string, string>>({});
   const [completed, setCompleted] = useState(false);
@@ -70,7 +73,7 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
 
   const handleFinishCheckin = () => {
     try {
-      localStorage.setItem('wealthos_last_nightly_checkin', todayStr);
+      localStorage.setItem(`wealthos_last_nightly_checkin_${uid}`, todayStr);
     } catch (e) {
       console.warn(e);
     }

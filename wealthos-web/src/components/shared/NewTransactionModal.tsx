@@ -31,8 +31,8 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
     if (submitting) return;
     setError('');
 
-    const parsedNum = parseFloat(amountStr);
-    if (!amountStr || Number.isNaN(parsedNum) || parsedNum <= 0) {
+    const parsedMinor = parseMoney(amountStr, currency);
+    if (!amountStr || parsedMinor <= 0) {
       setError('Please enter a valid positive amount.');
       return;
     }

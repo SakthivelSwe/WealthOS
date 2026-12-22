@@ -42,7 +42,7 @@ class RecurringWorker(
         var reminderCount = 0
 
         for (recurring in dueTxns) {
-            val freq = RecurrenceFrequency.fromString(recurring.frequency)
+        val freq = RecurrenceFrequency.fromString(recurring.frequency)
             val currentRunDate = try {
                 LocalDate.parse(recurring.nextRunDate)
             } catch (_: Exception) {
@@ -51,50 +51,61 @@ class RecurringWorker(
             val anchorDay = currentRunDate.dayOfMonth
 
             if (recurring.autoPost) {
-                // Auto-post mode: record deterministic bookkeeping in local ledger
-                val deterministicTxnId = RecurrenceEngine.occurrenceKey(recurring.id, currentRunDate)
-                val existing = ledger.get(deterministicTxnId)
+                val (computedDueDates, _) = RecurrenceEngine.getDueOccurrences(
+                    initialNextRunDate = currentRunDate,
+                    frequency = freq,
+                    asOfDate = today,
+                    anchorDayOfMonth = anchorDay,
+                    maxCatchUp = 12,
+                )
+                val dueDates = computedDueDates.ifEmpty { listOf(currentRunDate) }
 
-                if (existing == null) {
-                    val type = try {
-                        TransactionType.valueOf(recurring.type)
-                    } catch (e: Exception) {
-                        TransactionType.EXPENSE
-                    }
+                val type = try {
+                    TransactionType.valueOf(recurring.type)
+                } catch (_: Exception) {
+                    TransactionType.EXPENSE
+                }
+                val category = recurring.categoryId?.let { catId ->
+                    db.categoryDao().observeActive().first().find { it.id == catId }
+                }
 
-                    val category = recurring.categoryId?.let { catId ->
-                        db.categoryDao().observeActive().first().find { it.id == catId }
-                    }
-
-                    val draft = TransactionDraft(
-                        id = deterministicTxnId,
-                        type = type,
-                        amountMinor = recurring.amountMinor,
-                        currency = Currency.fromCode(recurring.currency) ?: Currency.INR,
-                        accountId = recurring.accountId,
-                        toAccountId = null,
-                        categoryId = recurring.categoryId,
-                    )
-
-                    val details = TransactionDetails(
-                        localDate = currentRunDate.toString(),
-                        localTime = "09:00:00",
-                        description = recurring.description ?: "Scheduled Bill",
-                        merchant = recurring.description,
-                        source = "RECURRING_BILL",
-                        needWant = category?.needWant,
-                    )
-
+                for (occDate in dueDates) {
+                    val deterministicTxnId = RecurrenceEngine.occurrenceKey(recurring.id, occDate)
                     try {
+                        var postedThisCycle = false
                         db.withTransaction {
-                            ledger.record(draft, details)
-
+                            // Check including soft-deleted rows so deleted recurring instances advance instead of wedging
+                            val existing = db.ledgerDao().getTxnIncludingDeleted(deterministicTxnId)
+                            if (existing == null) {
+                                val targetAcct = db.accountDao().get(recurring.accountId)
+                                    ?: db.accountDao().getAllForBackup().firstOrNull { !it.archived }
+                                if (targetAcct != null) {
+                                    val draft = TransactionDraft(
+                                        id = deterministicTxnId,
+                                        type = type,
+                                        amountMinor = recurring.amountMinor,
+                                        currency = Currency.fromCode(targetAcct.currency) ?: Currency.fromCode(recurring.currency) ?: Currency.INR,
+                                        accountId = targetAcct.id,
+                                        toAccountId = null,
+                                        categoryId = recurring.categoryId,
+                                    )
+                                    val details = TransactionDetails(
+                                        localDate = occDate.toString(),
+                                        localTime = "09:00:00",
+                                        description = recurring.description ?: "Scheduled Bill",
+                                        merchant = recurring.description,
+                                        source = "RECURRING_BILL",
+                                        needWant = category?.needWant,
+                                    )
+                                    ledger.record(draft, details)
+                                    postedThisCycle = true
+                                }
+                            }
                             val nextRunDate = RecurrenceEngine.nextOccurrenceDate(
-                                currentDate = currentRunDate,
+                                currentDate = occDate,
                                 frequency = freq,
                                 anchorDayOfMonth = anchorDay,
                             ).toString()
-
                             db.recurringTxnDao().insert(
                                 recurring.copy(
                                     nextRunDate = nextRunDate,
@@ -102,24 +113,10 @@ class RecurringWorker(
                                 )
                             )
                         }
-                        autoPostedCount++
+                        if (postedThisCycle) autoPostedCount++
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        android.util.Log.w("WealthOS", "Recurring post notice for ${recurring.id}", e)
                     }
-                } else {
-                    // Already posted on a prior run or manual entry: advance nextRunDate to prevent getting stuck
-                    val nextRunDate = RecurrenceEngine.nextOccurrenceDate(
-                        currentDate = currentRunDate,
-                        frequency = freq,
-                        anchorDayOfMonth = anchorDay,
-                    ).toString()
-
-                    db.recurringTxnDao().insert(
-                        recurring.copy(
-                            nextRunDate = nextRunDate,
-                            updatedAt = System.currentTimeMillis(),
-                        )
-                    )
                 }
             } else {
                 // Reminder-only mode: do not automatically book transactions into the ledger
@@ -183,7 +180,7 @@ class RecurringWorker(
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
-            applicationContext, 105, intent,
+            applicationContext, 108, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 

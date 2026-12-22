@@ -14,6 +14,7 @@ const AccountsPage = lazy(() => import('./components/accounts/AccountsPage').the
 const LedgerPage = lazy(() => import('./components/ledger/LedgerPage').then(m => ({ default: m.LedgerPage })));
 const InsightsPage = lazy(() => import('./components/insights/InsightsPage').then(m => ({ default: m.InsightsPage })));
 const PlansPage = lazy(() => import('./components/plans/PlansPage').then(m => ({ default: m.PlansPage })));
+const LifeEventsPage = lazy(() => import('./components/life-events/LifeEventsPage').then(m => ({ default: m.LifeEventsPage })));
 const NotificationsPage = lazy(() => import('./components/notifications/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 
@@ -49,6 +50,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
     { label: 'Transactions & Ledger', path: '/ledger', shortcut: 'G L' },
     { label: 'Accounts & Wallets', path: '/accounts', shortcut: 'G A' },
     { label: 'Plans, Budgets & Goals', path: '/plans', shortcut: 'G P' },
+    { label: 'Life Events & Marriage Planner', path: '/life-events', shortcut: 'G E' },
     { label: 'Insights & AI Coach', path: '/insights', shortcut: 'G I' },
     { label: 'Notifications', path: '/notifications', shortcut: 'G N' },
     { label: 'Settings & Encrypted Backup', path: '/settings', shortcut: 'G S' },
@@ -177,6 +179,7 @@ function ProtectedLayout() {
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="/plans" element={<PlansPage />} />
             <Route path="/horizons" element={<PlansPage />} />
+            <Route path="/life-events" element={<LifeEventsPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/config" element={<SettingsPage />} />

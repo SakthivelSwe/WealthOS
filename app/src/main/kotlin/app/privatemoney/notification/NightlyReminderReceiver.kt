@@ -10,23 +10,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * BroadcastReceiver triggered at exactly 9:00 PM and 10:00 PM every night.
- * Fires high-importance heads-up notifications and records inbox entries.
- * Automatically re-arms alarms for the following day.
+ * BroadcastReceiver triggered at 9:00 PM and 10:00 PM every night.
+ * Uses goAsync() so OS process lifecycle stays active while persisting the inbox entry.
  */
 class NightlyReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         Log.i("WealthOS", "NightlyReminderReceiver triggered: $action")
-
         val app = context.applicationContext as? App
 
         when (action) {
             NightlyReminderScheduler.ACTION_NIGHTLY_9PM -> {
                 NotificationHub.sendNightly9PmCheckIn(context)
+                NightlyReminderScheduler.scheduleNightlyAlarms(context)
 
                 app?.let {
+                    val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             it.notifications.postNotification(
@@ -35,14 +35,19 @@ class NightlyReminderReceiver : BroadcastReceiver() {
                                 category = "CHECK_IN",
                                 actionType = NotificationHub.ACTION_ADD_EXPENSE,
                             )
-                        } catch (_: Exception) {}
+                        } catch (_: Exception) {
+                        } finally {
+                            pendingResult.finish()
+                        }
                     }
                 }
             }
             NightlyReminderScheduler.ACTION_NIGHTLY_10PM -> {
                 NotificationHub.sendNightly10PmWrapUp(context)
+                NightlyReminderScheduler.scheduleNightlyAlarms(context)
 
                 app?.let {
+                    val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             it.notifications.postNotification(
@@ -51,13 +56,14 @@ class NightlyReminderReceiver : BroadcastReceiver() {
                                 category = "CHECK_IN",
                                 actionType = NotificationHub.ACTION_REVIEW_DAY,
                             )
-                        } catch (_: Exception) {}
+                        } catch (_: Exception) {
+                        } finally {
+                            pendingResult.finish()
+                        }
                     }
                 }
             }
+            else -> NightlyReminderScheduler.scheduleNightlyAlarms(context)
         }
-
-        // Re-arm alarms for tomorrow
-        NightlyReminderScheduler.scheduleNightlyAlarms(context)
     }
 }
