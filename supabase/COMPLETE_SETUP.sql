@@ -845,3 +845,392 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.mandates;
 EXCEPTION WHEN OTHERS THEN NULL;
 END $$;
+
+-- 9. SECURITY & INTEGRITY HARDENING PARITY (20261210000001)
+ALTER TABLE public.user_categories ADD COLUMN IF NOT EXISTS budget_limit_minor bigint;
+ALTER TABLE public.user_recurring_transactions ADD COLUMN IF NOT EXISTS auto_post boolean NOT NULL DEFAULT false;
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.user_categories;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.replace_journal_entries(
+    p_user_id uuid,
+    p_txn_id  text,
+    p_entries jsonb
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid uuid := (SELECT auth.uid());
+    v_sum numeric;
+    v_has_null_leg boolean;
+BEGIN
+    IF v_uid IS NULL OR p_user_id IS DISTINCT FROM v_uid THEN
+        RAISE EXCEPTION 'forbidden: caller does not match p_user_id' USING ERRCODE = '42501';
+    END IF;
+    IF p_txn_id IS NULL OR length(trim(p_txn_id)) = 0 THEN
+        RAISE EXCEPTION 'invalid p_txn_id' USING ERRCODE = '22023';
+    END IF;
+    IF p_entries IS NULL OR jsonb_typeof(p_entries) <> 'array' THEN
+        RAISE EXCEPTION 'p_entries must be a JSON array' USING ERRCODE = '22023';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM public.user_transactions t
+        WHERE t.user_id = p_user_id AND t.id = p_txn_id AND t.deleted_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'transaction not found or deleted' USING ERRCODE = '22023';
+    END IF;
+    IF jsonb_array_length(p_entries) > 0 THEN
+        SELECT
+            COALESCE(SUM((e->>'amount_minor')::numeric), 0),
+            bool_or(NULLIF(e->>'account_id', '') IS NULL AND NULLIF(e->>'category_id', '') IS NULL)
+        INTO v_sum, v_has_null_leg
+        FROM jsonb_array_elements(p_entries) AS e;
+        IF v_has_null_leg THEN
+            RAISE EXCEPTION 'each journal entry must target an account_id or category_id' USING ERRCODE = '22023';
+        END IF;
+        IF v_sum <> 0 THEN
+            RAISE EXCEPTION 'journal entries must balance to zero (sum=%)', v_sum USING ERRCODE = '22023';
+        END IF;
+    END IF;
+    DELETE FROM public.user_journal_entries WHERE user_id = p_user_id AND txn_id = p_txn_id;
+    IF jsonb_array_length(p_entries) > 0 THEN
+        INSERT INTO public.user_journal_entries (user_id, txn_id, account_id, category_id, amount_minor)
+        SELECT p_user_id, p_txn_id, NULLIF(entry->>'account_id', '')::text, NULLIF(entry->>'category_id', '')::text, (entry->>'amount_minor')::bigint
+        FROM jsonb_array_elements(p_entries) AS entry;
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_account_balance_totals(p_user_id uuid)
+RETURNS TABLE(account_id text, opening_balance bigint, journal_delta bigint, current_balance bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_uid uuid := (SELECT auth.uid());
+BEGIN
+    IF v_uid IS NULL OR p_user_id IS DISTINCT FROM v_uid THEN
+        RAISE EXCEPTION 'forbidden: caller does not match p_user_id' USING ERRCODE = '42501';
+    END IF;
+    RETURN QUERY
+    SELECT a.id, a.opening_balance_minor,
+        COALESCE(SUM(CASE WHEN t.id IS NOT NULL THEN je.amount_minor::numeric ELSE 0 END), 0)::bigint,
+        (a.opening_balance_minor::numeric + COALESCE(SUM(CASE WHEN t.id IS NOT NULL THEN je.amount_minor::numeric ELSE 0 END), 0))::bigint
+    FROM public.user_accounts a
+    LEFT JOIN public.user_journal_entries je ON je.user_id = a.user_id AND je.account_id = a.id
+    LEFT JOIN public.user_transactions t ON t.user_id = je.user_id AND t.id = je.txn_id AND t.deleted_at IS NULL
+    WHERE a.user_id = p_user_id
+    GROUP BY a.id, a.opening_balance_minor;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_period_totals(p_user_id uuid, p_from_date text, p_to_date text)
+RETURNS TABLE(txn_type text, total_minor bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_uid uuid := (SELECT auth.uid());
+BEGIN
+    IF v_uid IS NULL OR p_user_id IS DISTINCT FROM v_uid THEN
+        RAISE EXCEPTION 'forbidden: caller does not match p_user_id' USING ERRCODE = '42501';
+    END IF;
+    IF p_from_date !~ '^\d{4}-\d{2}-\d{2}$' OR p_to_date !~ '^\d{4}-\d{2}-\d{2}$' THEN
+        RAISE EXCEPTION 'from_date and to_date must be YYYY-MM-DD' USING ERRCODE = '22023';
+    END IF;
+    RETURN QUERY
+    SELECT t.type::text, COALESCE(SUM(t.amount_minor::numeric), 0)::bigint
+    FROM public.user_transactions t
+    WHERE t.user_id = p_user_id AND t.deleted_at IS NULL AND t.local_date >= p_from_date AND t.local_date <= p_to_date
+    GROUP BY t.type;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_safe_to_spend(p_user_id uuid, p_month text)
+RETURNS TABLE(confirmed_income_minor bigint, actual_expense_minor bigint, committed_obligations_minor bigint, buffer_minor bigint, safe_to_spend_minor bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+    v_uid uuid := (SELECT auth.uid());
+    v_from text;
+    v_to text;
+BEGIN
+    IF v_uid IS NULL OR p_user_id IS DISTINCT FROM v_uid THEN
+        RAISE EXCEPTION 'forbidden: caller does not match p_user_id' USING ERRCODE = '42501';
+    END IF;
+    IF p_month IS NULL OR p_month !~ '^\d{4}-(0[1-9]|1[0-2])$' THEN
+        RAISE EXCEPTION 'p_month must be YYYY-MM' USING ERRCODE = '22023';
+    END IF;
+    v_from := p_month || '-01';
+    v_to := to_char((date_trunc('month', to_date(v_from, 'YYYY-MM-DD')) + interval '1 month - 1 day')::date, 'YYYY-MM-DD');
+    RETURN QUERY
+    WITH plan AS (
+        SELECT ump.confirmed_income_minor,
+            (ump.committed_bills_minor::numeric + ump.committed_debt_payments_minor::numeric + ump.committed_savings_minor::numeric) AS total_committed,
+            ump.buffer_pct
+        FROM public.user_monthly_plans ump WHERE ump.user_id = p_user_id AND ump.month = p_month LIMIT 1
+    ),
+    expenses AS (
+        SELECT COALESCE(SUM(t.amount_minor::numeric), 0) AS total_expense
+        FROM public.user_transactions t
+        WHERE t.user_id = p_user_id AND t.type = 'EXPENSE' AND t.deleted_at IS NULL AND t.local_date >= v_from AND t.local_date <= v_to
+    ),
+    calc AS (
+        SELECT COALESCE(plan.confirmed_income_minor, 0)::numeric AS inc, expenses.total_expense::numeric AS exp,
+            COALESCE(plan.total_committed, 0)::numeric AS comm,
+            COALESCE(ROUND((plan.confirmed_income_minor::numeric * plan.buffer_pct::numeric) / 100.0), 0) AS buf
+        FROM expenses LEFT JOIN plan ON true
+    )
+    SELECT calc.inc::bigint, calc.exp::bigint, calc.comm::bigint, calc.buf::bigint, GREATEST(0::numeric, calc.inc - calc.exp - calc.comm - calc.buf)::bigint FROM calc;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.consume_ai_quota(p_user uuid, p_limit integer)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+    new_count integer;
+    v_day date := (now() AT TIME ZONE 'Asia/Kolkata')::date;
+BEGIN
+    IF p_user IS NULL OR p_limit IS NULL OR p_limit < 0 THEN RETURN false; END IF;
+    INSERT INTO public.ai_usage (user_id, day, request_count) VALUES (p_user, v_day, 1)
+    ON CONFLICT (user_id, day) DO UPDATE SET request_count = public.ai_usage.request_count + 1
+    RETURNING request_count INTO new_count;
+    IF new_count > p_limit THEN
+        UPDATE public.ai_usage SET request_count = p_limit WHERE user_id = p_user AND day = v_day;
+        RETURN false;
+    END IF;
+    RETURN true;
+END;
+$$;
+
+UPDATE storage.buckets SET public = false, file_size_limit = 52428800, allowed_mime_types = ARRAY['application/octet-stream'] WHERE id = 'backups';
+DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
+CREATE POLICY "profiles_update_own" ON public.profiles FOR UPDATE TO authenticated USING ((SELECT auth.uid()) = id) WITH CHECK ((SELECT auth.uid()) = id);
+DROP POLICY IF EXISTS "Users see own monthly plans" ON public.user_monthly_plans;
+CREATE POLICY "Users see own monthly plans" ON public.user_monthly_plans FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_monthly_plans_pct_bounds') THEN
+        ALTER TABLE public.user_monthly_plans ADD CONSTRAINT user_monthly_plans_pct_bounds CHECK (
+            needs_pct >= 0 AND wants_pct >= 0 AND savings_pct >= 0
+            AND (needs_pct + wants_pct + savings_pct) <= 100
+            AND buffer_pct >= 0 AND buffer_pct <= 100
+            AND confirmed_income_minor >= 0 AND estimated_income_minor >= 0
+            AND committed_bills_minor >= 0 AND committed_debt_payments_minor >= 0
+            AND committed_savings_minor >= 0
+        ) NOT VALID;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'flyway_schema_history') THEN
+        EXECUTE 'ALTER TABLE public.flyway_schema_history ENABLE ROW LEVEL SECURITY';
+    END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS public.life_events (
+    id                                      text        NOT NULL,
+    user_id                                 uuid        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    event_type                              text        NOT NULL CHECK (event_type IN ('MARRIAGE', 'HOME_PURCHASE', 'VEHICLE_PURCHASE', 'EDUCATION', 'EMERGENCY_FUND', 'FAMILY_FUNCTION', 'TRAVEL', 'OTHER')),
+    name                                    text        NOT NULL,
+    primary_date                            text,
+    city                                    text,
+    venue                                   text,
+    currency                                text        NOT NULL DEFAULT 'INR',
+    estimated_budget_minor                  bigint      NOT NULL DEFAULT 0 CHECK (estimated_budget_minor >= 0),
+    personal_savings_minor                  bigint      NOT NULL DEFAULT 0 CHECK (personal_savings_minor >= 0),
+    monthly_saving_capacity_minor           bigint      NOT NULL DEFAULT 0 CHECK (monthly_saving_capacity_minor >= 0),
+    family_contribution_expectation_minor   bigint      NOT NULL DEFAULT 0 CHECK (family_contribution_expectation_minor >= 0),
+    additional_funding_req_minor            bigint      NOT NULL DEFAULT 0 CHECK (additional_funding_req_minor >= 0),
+    notes                                   text,
+    status                                  text        NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ARCHIVED', 'COMPLETED')),
+    linked_account_id                       text,
+    linked_goal_id                          text,
+    created_at                              bigint      NOT NULL,
+    updated_at                              bigint      NOT NULL,
+    deleted_at                              bigint,
+    PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_events_access_own" ON public.life_events;
+CREATE POLICY "life_events_access_own" ON public.life_events FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_dates (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    label text NOT NULL, event_date text NOT NULL, notes text, sort_order integer NOT NULL DEFAULT 0,
+    created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_dates ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_dates_access_own" ON public.life_event_dates;
+CREATE POLICY "life_event_dates_access_own" ON public.life_event_dates FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_categories (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    group_code text NOT NULL CHECK (group_code IN ('VENUE', 'FOOD', 'CLOTHING', 'PHOTOGRAPHY', 'DECORATION', 'TRAVEL', 'CEREMONY', 'OTHER')),
+    name text NOT NULL, is_custom boolean NOT NULL DEFAULT false, sort_order integer NOT NULL DEFAULT 0,
+    archived boolean NOT NULL DEFAULT false, created_at bigint NOT NULL, updated_at bigint NOT NULL, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_categories ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_categories_access_own" ON public.life_event_categories;
+CREATE POLICY "life_event_categories_access_own" ON public.life_event_categories FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS life_event_categories_unique_name ON public.life_event_categories (user_id, group_code, lower(trim(name)));
+
+CREATE TABLE IF NOT EXISTS public.life_event_category_budgets (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    category_id text NOT NULL, allocated_minor bigint NOT NULL DEFAULT 0 CHECK (allocated_minor >= 0), notes text,
+    created_at bigint NOT NULL, updated_at bigint NOT NULL, PRIMARY KEY (id, user_id), UNIQUE (user_id, event_id, category_id)
+);
+ALTER TABLE public.life_event_category_budgets ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_category_budgets_access_own" ON public.life_event_category_budgets;
+CREATE POLICY "life_event_category_budgets_access_own" ON public.life_event_category_budgets FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_vendors (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    name text NOT NULL, category_id text, contact_number text, location text,
+    quoted_minor bigint NOT NULL DEFAULT 0 CHECK (quoted_minor >= 0), agreed_minor bigint NOT NULL DEFAULT 0 CHECK (agreed_minor >= 0),
+    due_date text, agreement_notes text, rating integer CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+    created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_vendors ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_vendors_access_own" ON public.life_event_vendors;
+CREATE POLICY "life_event_vendors_access_own" ON public.life_event_vendors FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_expenses (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    category_id text NOT NULL, vendor_id text, title text NOT NULL,
+    estimated_minor bigint NOT NULL DEFAULT 0 CHECK (estimated_minor >= 0), agreed_minor bigint NOT NULL DEFAULT 0 CHECK (agreed_minor >= 0),
+    status text NOT NULL DEFAULT 'PLANNED' CHECK (status IN ('PLANNED', 'QUOTED', 'ADVANCE_PAID', 'PARTIALLY_PAID', 'FULLY_PAID', 'CANCELLED', 'REFUNDED')),
+    expense_date text, due_date text, payment_method text, payment_account_id text, invoice_number text, notes text,
+    is_actual boolean NOT NULL DEFAULT false, created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_expenses ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_expenses_access_own" ON public.life_event_expenses;
+CREATE POLICY "life_event_expenses_access_own" ON public.life_event_expenses FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_payments (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    expense_id text NOT NULL, txn_id text,
+    payment_kind text NOT NULL CHECK (payment_kind IN ('ADVANCE', 'INSTALLMENT', 'FINAL', 'REFUND')),
+    amount_minor bigint NOT NULL CHECK (amount_minor > 0), payment_date text NOT NULL,
+    payment_method text, account_id text, reference_note text,
+    created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_payments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_payments_access_own" ON public.life_event_payments;
+CREATE POLICY "life_event_payments_access_own" ON public.life_event_payments FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_contributions (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    contributor_name text NOT NULL, relationship_label text,
+    expected_minor bigint NOT NULL DEFAULT 0 CHECK (expected_minor >= 0), received_minor bigint NOT NULL DEFAULT 0 CHECK (received_minor >= 0),
+    contribution_date text, method text, account_id text, txn_id text,
+    status text NOT NULL DEFAULT 'EXPECTED' CHECK (status IN ('EXPECTED', 'PARTIAL', 'RECEIVED', 'WAIVED')),
+    notes text, created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_contributions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_contributions_access_own" ON public.life_event_contributions;
+CREATE POLICY "life_event_contributions_access_own" ON public.life_event_contributions FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_savings_allocations (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    month text NOT NULL, planned_minor bigint NOT NULL DEFAULT 0 CHECK (planned_minor >= 0),
+    actual_saved_minor bigint NOT NULL DEFAULT 0 CHECK (actual_saved_minor >= 0),
+    from_account_id text, to_account_id text, goal_id text, txn_id text, allocation_date text, notes text,
+    created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_savings_allocations ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_savings_allocations_access_own" ON public.life_event_savings_allocations;
+CREATE POLICY "life_event_savings_allocations_access_own" ON public.life_event_savings_allocations FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_funding_scenarios (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    name text NOT NULL, personal_savings_minor bigint NOT NULL DEFAULT 0 CHECK (personal_savings_minor >= 0),
+    monthly_savings_minor bigint NOT NULL DEFAULT 0 CHECK (monthly_savings_minor >= 0), saving_months integer NOT NULL DEFAULT 0 CHECK (saving_months >= 0),
+    confirmed_contributions_minor bigint NOT NULL DEFAULT 0 CHECK (confirmed_contributions_minor >= 0),
+    eligible_cash_minor bigint NOT NULL DEFAULT 0 CHECK (eligible_cash_minor >= 0),
+    loan_principal_minor bigint NOT NULL DEFAULT 0 CHECK (loan_principal_minor >= 0),
+    other_funding_minor bigint NOT NULL DEFAULT 0 CHECK (other_funding_minor >= 0), other_funding_label text,
+    notes text, is_selected boolean NOT NULL DEFAULT false,
+    created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_funding_scenarios ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_funding_scenarios_access_own" ON public.life_event_funding_scenarios;
+CREATE POLICY "life_event_funding_scenarios_access_own" ON public.life_event_funding_scenarios FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_loan_offers (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    lender_label text NOT NULL, principal_minor bigint NOT NULL CHECK (principal_minor > 0),
+    annual_rate_bps integer NOT NULL DEFAULT 0 CHECK (annual_rate_bps >= 0), tenure_months integer NOT NULL CHECK (tenure_months > 0),
+    processing_fee_minor bigint NOT NULL DEFAULT 0 CHECK (processing_fee_minor >= 0), gst_on_fee_bps integer NOT NULL DEFAULT 0 CHECK (gst_on_fee_bps >= 0),
+    additional_charges_minor bigint NOT NULL DEFAULT 0 CHECK (additional_charges_minor >= 0),
+    repayment_method text NOT NULL DEFAULT 'REDUCING_BALANCE' CHECK (repayment_method IN ('REDUCING_BALANCE', 'ZERO_INTEREST')),
+    first_payment_date text, notes text, created_at bigint NOT NULL, updated_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_loan_offers ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_loan_offers_access_own" ON public.life_event_loan_offers;
+CREATE POLICY "life_event_loan_offers_access_own" ON public.life_event_loan_offers FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+CREATE TABLE IF NOT EXISTS public.life_event_attachments (
+    id text NOT NULL, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE, event_id text NOT NULL,
+    expense_id text, vendor_id text, file_name text NOT NULL,
+    mime_type text NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')),
+    byte_size bigint NOT NULL CHECK (byte_size > 0 AND byte_size <= 10485760),
+    storage_path text, local_uri text, created_at bigint NOT NULL, deleted_at bigint, PRIMARY KEY (id, user_id)
+);
+ALTER TABLE public.life_event_attachments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "life_event_attachments_access_own" ON public.life_event_attachments;
+CREATE POLICY "life_event_attachments_access_own" ON public.life_event_attachments FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('event-attachments', 'event-attachments', false, 10485760, ARRAY['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = 10485760, allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+DROP POLICY IF EXISTS "event_attachments_select_own" ON storage.objects;
+CREATE POLICY "event_attachments_select_own" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'event-attachments' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+DROP POLICY IF EXISTS "event_attachments_insert_own" ON storage.objects;
+CREATE POLICY "event_attachments_insert_own" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'event-attachments' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+DROP POLICY IF EXISTS "event_attachments_delete_own" ON storage.objects;
+CREATE POLICY "event_attachments_delete_own" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'event-attachments' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+
+CREATE OR REPLACE FUNCTION public.delete_my_user_data() RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_uid uuid := (SELECT auth.uid());
+BEGIN
+    IF v_uid IS NULL THEN RAISE EXCEPTION 'unauthorized' USING ERRCODE = '42501'; END IF;
+    DELETE FROM public.life_event_attachments WHERE user_id = v_uid;
+    DELETE FROM public.life_event_loan_offers WHERE user_id = v_uid;
+    DELETE FROM public.life_event_funding_scenarios WHERE user_id = v_uid;
+    DELETE FROM public.life_event_savings_allocations WHERE user_id = v_uid;
+    DELETE FROM public.life_event_contributions WHERE user_id = v_uid;
+    DELETE FROM public.life_event_payments WHERE user_id = v_uid;
+    DELETE FROM public.life_event_expenses WHERE user_id = v_uid;
+    DELETE FROM public.life_event_vendors WHERE user_id = v_uid;
+    DELETE FROM public.life_event_category_budgets WHERE user_id = v_uid;
+    DELETE FROM public.life_event_categories WHERE user_id = v_uid;
+    DELETE FROM public.life_event_dates WHERE user_id = v_uid;
+    DELETE FROM public.life_events WHERE user_id = v_uid;
+    DELETE FROM public.mandates WHERE user_id = v_uid;
+    DELETE FROM public.merchant_rules WHERE user_id = v_uid;
+    DELETE FROM public.sinking_funds WHERE user_id = v_uid;
+    DELETE FROM public.salary_cycles WHERE user_id = v_uid;
+    DELETE FROM public.user_financial_profiles WHERE user_id = v_uid;
+    DELETE FROM public.user_monthly_plans WHERE user_id = v_uid;
+    DELETE FROM public.user_notifications WHERE user_id = v_uid;
+    DELETE FROM public.user_journal_entries WHERE user_id = v_uid;
+    DELETE FROM public.user_transactions WHERE user_id = v_uid;
+    DELETE FROM public.user_budgets WHERE user_id = v_uid;
+    DELETE FROM public.user_recurring_transactions WHERE user_id = v_uid;
+    DELETE FROM public.user_chit_funds WHERE user_id = v_uid;
+    DELETE FROM public.user_debts WHERE user_id = v_uid;
+    DELETE FROM public.user_goals WHERE user_id = v_uid;
+    DELETE FROM public.user_accounts WHERE user_id = v_uid;
+    DELETE FROM public.user_categories WHERE user_id = v_uid;
+    DELETE FROM public.user_settings WHERE user_id = v_uid;
+    DELETE FROM public.backup_objects WHERE user_id = v_uid;
+    DELETE FROM public.sync_metadata WHERE user_id = v_uid;
+    DELETE FROM public.ai_usage WHERE user_id = v_uid;
+    DELETE FROM public.profiles WHERE id = v_uid;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.delete_my_user_data() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.delete_my_user_data() TO authenticated;

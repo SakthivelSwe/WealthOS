@@ -10,6 +10,18 @@ import app.privatemoney.data.local.ChitFundEntity
 import app.privatemoney.data.local.DebtEntity
 import app.privatemoney.data.local.GoalEntity
 import app.privatemoney.data.local.JournalEntryEntity
+import app.privatemoney.data.local.LifeEventAttachmentEntity
+import app.privatemoney.data.local.LifeEventCategoryBudgetEntity
+import app.privatemoney.data.local.LifeEventCategoryEntity
+import app.privatemoney.data.local.LifeEventContributionEntity
+import app.privatemoney.data.local.LifeEventDateEntity
+import app.privatemoney.data.local.LifeEventEntity
+import app.privatemoney.data.local.LifeEventExpenseEntity
+import app.privatemoney.data.local.LifeEventFundingScenarioEntity
+import app.privatemoney.data.local.LifeEventLoanOfferEntity
+import app.privatemoney.data.local.LifeEventPaymentEntity
+import app.privatemoney.data.local.LifeEventSavingsAllocationEntity
+import app.privatemoney.data.local.LifeEventVendorEntity
 import app.privatemoney.data.local.RecurringTxnEntity
 import app.privatemoney.data.local.TxnEntity
 import io.github.jan.supabase.SupabaseClient
@@ -61,6 +73,18 @@ class CloudSyncService(
         val debts: List<DebtEntity>,
         val chits: List<ChitFundEntity>,
         val recurring: List<RecurringTxnEntity>,
+        val lifeEvents: List<LifeEventEntity> = emptyList(),
+        val lifeEventDates: List<LifeEventDateEntity> = emptyList(),
+        val lifeEventCategories: List<LifeEventCategoryEntity> = emptyList(),
+        val lifeEventCategoryBudgets: List<LifeEventCategoryBudgetEntity> = emptyList(),
+        val lifeEventVendors: List<LifeEventVendorEntity> = emptyList(),
+        val lifeEventExpenses: List<LifeEventExpenseEntity> = emptyList(),
+        val lifeEventPayments: List<LifeEventPaymentEntity> = emptyList(),
+        val lifeEventContributions: List<LifeEventContributionEntity> = emptyList(),
+        val lifeEventSavingsAllocations: List<LifeEventSavingsAllocationEntity> = emptyList(),
+        val lifeEventFundingScenarios: List<LifeEventFundingScenarioEntity> = emptyList(),
+        val lifeEventLoanOffers: List<LifeEventLoanOfferEntity> = emptyList(),
+        val lifeEventAttachments: List<LifeEventAttachmentEntity> = emptyList(),
     )
 
     /**
@@ -70,9 +94,11 @@ class CloudSyncService(
      * Binds unencrypted metadata via AEAD Associated Authenticated Data (AAD).
      */
     suspend fun createBackupEnvelope(userPin: String = ""): ByteArray = withContext(Dispatchers.IO) {
-        val effectivePin = if (userPin.isBlank()) settings.autoVaultKey else userPin
+        val trimmedPin = userPin.trim()
+        val effectivePin = if (trimmedPin.isBlank()) settings.autoVaultKey else trimmedPin
 
         val snapshot = db.withTransaction {
+            val le = db.lifeEventDao()
             BackupDataSnapshot(
                 accounts = db.accountDao().getAllForBackup(),
                 categories = db.categoryDao().getAllForBackup(),
@@ -82,6 +108,18 @@ class CloudSyncService(
                 debts = db.debtDao().getAllForBackup(),
                 chits = db.chitFundDao().getAllForBackup(),
                 recurring = db.recurringTxnDao().getAllForBackup(),
+                lifeEvents = le.getAllEventsForBackup(),
+                lifeEventDates = le.getAllDatesForBackup(),
+                lifeEventCategories = le.getAllCategoriesForBackup(),
+                lifeEventCategoryBudgets = le.getAllCategoryBudgetsForBackup(),
+                lifeEventVendors = le.getAllVendorsForBackup(),
+                lifeEventExpenses = le.getAllExpensesForBackup(),
+                lifeEventPayments = le.getAllPaymentsForBackup(),
+                lifeEventContributions = le.getAllContributionsForBackup(),
+                lifeEventSavingsAllocations = le.getAllSavingsAllocationsForBackup(),
+                lifeEventFundingScenarios = le.getAllFundingScenariosForBackup(),
+                lifeEventLoanOffers = le.getAllLoanOffersForBackup(),
+                lifeEventAttachments = le.getAllAttachmentsForBackup(),
             )
         }
 
@@ -228,6 +266,138 @@ class CloudSyncService(
                     })
                 }
             })
+            put("life_events", JSONArray().apply {
+                snapshot.lifeEvents.forEach { e ->
+                    put(JSONObject().apply {
+                        put("id", e.id); put("event_type", e.eventType); put("name", e.name)
+                        put("primary_date", e.primaryDate ?: JSONObject.NULL); put("city", e.city ?: JSONObject.NULL)
+                        put("venue", e.venue ?: JSONObject.NULL); put("currency", e.currency)
+                        put("estimated_budget_minor", e.estimatedBudgetMinor); put("personal_savings_minor", e.personalSavingsMinor)
+                        put("monthly_saving_capacity_minor", e.monthlySavingCapacityMinor)
+                        put("family_contribution_expectation_minor", e.familyContributionExpectationMinor)
+                        put("additional_funding_req_minor", e.additionalFundingReqMinor)
+                        put("notes", e.notes ?: JSONObject.NULL); put("status", e.status)
+                        put("linked_account_id", e.linkedAccountId ?: JSONObject.NULL); put("linked_goal_id", e.linkedGoalId ?: JSONObject.NULL)
+                        put("created_at", e.createdAt); put("updated_at", e.updatedAt); put("deleted_at", e.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_dates", JSONArray().apply {
+                snapshot.lifeEventDates.forEach { d ->
+                    put(JSONObject().apply {
+                        put("id", d.id); put("event_id", d.eventId); put("label", d.label); put("event_date", d.eventDate)
+                        put("notes", d.notes ?: JSONObject.NULL); put("sort_order", d.sortOrder)
+                        put("created_at", d.createdAt); put("updated_at", d.updatedAt); put("deleted_at", d.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_categories", JSONArray().apply {
+                snapshot.lifeEventCategories.forEach { c ->
+                    put(JSONObject().apply {
+                        put("id", c.id); put("group_code", c.groupCode); put("name", c.name)
+                        put("is_custom", c.isCustom); put("sort_order", c.sortOrder); put("archived", c.archived)
+                        put("created_at", c.createdAt); put("updated_at", c.updatedAt)
+                    })
+                }
+            })
+            put("life_event_category_budgets", JSONArray().apply {
+                snapshot.lifeEventCategoryBudgets.forEach { b ->
+                    put(JSONObject().apply {
+                        put("id", b.id); put("event_id", b.eventId); put("category_id", b.categoryId)
+                        put("allocated_minor", b.allocatedMinor); put("notes", b.notes ?: JSONObject.NULL)
+                        put("created_at", b.createdAt); put("updated_at", b.updatedAt)
+                    })
+                }
+            })
+            put("life_event_vendors", JSONArray().apply {
+                snapshot.lifeEventVendors.forEach { v ->
+                    put(JSONObject().apply {
+                        put("id", v.id); put("event_id", v.eventId); put("name", v.name)
+                        put("category_id", v.categoryId ?: JSONObject.NULL); put("contact_number", v.contactNumber ?: JSONObject.NULL)
+                        put("location", v.location ?: JSONObject.NULL); put("quoted_minor", v.quotedMinor); put("agreed_minor", v.agreedMinor)
+                        put("due_date", v.dueDate ?: JSONObject.NULL); put("agreement_notes", v.agreementNotes ?: JSONObject.NULL)
+                        put("rating", v.rating ?: JSONObject.NULL)
+                        put("created_at", v.createdAt); put("updated_at", v.updatedAt); put("deleted_at", v.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_expenses", JSONArray().apply {
+                snapshot.lifeEventExpenses.forEach { e ->
+                    put(JSONObject().apply {
+                        put("id", e.id); put("event_id", e.eventId); put("category_id", e.categoryId)
+                        put("vendor_id", e.vendorId ?: JSONObject.NULL); put("title", e.title)
+                        put("estimated_minor", e.estimatedMinor); put("agreed_minor", e.agreedMinor); put("status", e.status)
+                        put("expense_date", e.expenseDate ?: JSONObject.NULL); put("due_date", e.dueDate ?: JSONObject.NULL)
+                        put("payment_method", e.paymentMethod ?: JSONObject.NULL); put("payment_account_id", e.paymentAccountId ?: JSONObject.NULL)
+                        put("invoice_number", e.invoiceNumber ?: JSONObject.NULL); put("notes", e.notes ?: JSONObject.NULL)
+                        put("is_actual", e.isActual)
+                        put("created_at", e.createdAt); put("updated_at", e.updatedAt); put("deleted_at", e.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_payments", JSONArray().apply {
+                snapshot.lifeEventPayments.forEach { p ->
+                    put(JSONObject().apply {
+                        put("id", p.id); put("event_id", p.eventId); put("expense_id", p.expenseId)
+                        put("txn_id", p.txnId ?: JSONObject.NULL); put("payment_kind", p.paymentKind)
+                        put("amount_minor", p.amountMinor); put("payment_date", p.paymentDate)
+                        put("payment_method", p.paymentMethod ?: JSONObject.NULL); put("account_id", p.accountId ?: JSONObject.NULL)
+                        put("reference_note", p.referenceNote ?: JSONObject.NULL)
+                        put("created_at", p.createdAt); put("updated_at", p.updatedAt); put("deleted_at", p.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_contributions", JSONArray().apply {
+                snapshot.lifeEventContributions.forEach { c ->
+                    put(JSONObject().apply {
+                        put("id", c.id); put("event_id", c.eventId); put("contributor_name", c.contributorName)
+                        put("relationship_label", c.relationshipLabel ?: JSONObject.NULL)
+                        put("expected_minor", c.expectedMinor); put("received_minor", c.receivedMinor)
+                        put("contribution_date", c.contributionDate ?: JSONObject.NULL); put("method", c.method ?: JSONObject.NULL)
+                        put("account_id", c.accountId ?: JSONObject.NULL); put("txn_id", c.txnId ?: JSONObject.NULL)
+                        put("status", c.status); put("notes", c.notes ?: JSONObject.NULL)
+                        put("created_at", c.createdAt); put("updated_at", c.updatedAt); put("deleted_at", c.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_savings_allocations", JSONArray().apply {
+                snapshot.lifeEventSavingsAllocations.forEach { s ->
+                    put(JSONObject().apply {
+                        put("id", s.id); put("event_id", s.eventId); put("month", s.month)
+                        put("planned_minor", s.plannedMinor); put("actual_saved_minor", s.actualSavedMinor)
+                        put("from_account_id", s.fromAccountId ?: JSONObject.NULL); put("to_account_id", s.toAccountId ?: JSONObject.NULL)
+                        put("goal_id", s.goalId ?: JSONObject.NULL); put("txn_id", s.txnId ?: JSONObject.NULL)
+                        put("allocation_date", s.allocationDate ?: JSONObject.NULL); put("notes", s.notes ?: JSONObject.NULL)
+                        put("created_at", s.createdAt); put("updated_at", s.updatedAt); put("deleted_at", s.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_funding_scenarios", JSONArray().apply {
+                snapshot.lifeEventFundingScenarios.forEach { f ->
+                    put(JSONObject().apply {
+                        put("id", f.id); put("event_id", f.eventId); put("name", f.name)
+                        put("personal_savings_minor", f.personalSavingsMinor); put("monthly_savings_minor", f.monthlySavingsMinor)
+                        put("saving_months", f.savingMonths); put("confirmed_contributions_minor", f.confirmedContributionsMinor)
+                        put("eligible_cash_minor", f.eligibleCashMinor); put("loan_principal_minor", f.loanPrincipalMinor)
+                        put("other_funding_minor", f.otherFundingMinor); put("other_funding_label", f.otherFundingLabel ?: JSONObject.NULL)
+                        put("notes", f.notes ?: JSONObject.NULL); put("is_selected", f.isSelected)
+                        put("created_at", f.createdAt); put("updated_at", f.updatedAt); put("deleted_at", f.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
+            put("life_event_loan_offers", JSONArray().apply {
+                snapshot.lifeEventLoanOffers.forEach { o ->
+                    put(JSONObject().apply {
+                        put("id", o.id); put("event_id", o.eventId); put("lender_label", o.lenderLabel)
+                        put("principal_minor", o.principalMinor); put("annual_rate_bps", o.annualRateBps)
+                        put("tenure_months", o.tenureMonths); put("processing_fee_minor", o.processingFeeMinor)
+                        put("gst_on_fee_bps", o.gstOnFeeBps); put("additional_charges_minor", o.additionalChargesMinor)
+                        put("repayment_method", o.repaymentMethod); put("first_payment_date", o.firstPaymentDate ?: JSONObject.NULL)
+                        put("notes", o.notes ?: JSONObject.NULL)
+                        put("created_at", o.createdAt); put("updated_at", o.updatedAt); put("deleted_at", o.deletedAt ?: JSONObject.NULL)
+                    })
+                }
+            })
         }
 
         val rawJsonBytes = rootJson.toString().toByteArray(Charsets.UTF_8)
@@ -266,7 +436,12 @@ class CloudSyncService(
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
         cipher.updateAAD(metadataBytes)
-        val ciphertext = cipher.doFinal(rawJsonBytes)
+        val ciphertext = try {
+            cipher.doFinal(rawJsonBytes)
+        } finally {
+            java.util.Arrays.fill(secretKeyBytes, 0.toByte())
+            java.util.Arrays.fill(rawJsonBytes, 0.toByte())
+        }
 
         // Assemble envelope
         val buffer = ByteBuffer.allocate(
@@ -288,31 +463,36 @@ class CloudSyncService(
      * Operates seamlessly without forcing manual user PIN entry or blocking on missing cloud key.
      */
     suspend fun backupToCloud(userPin: String = ""): BackupMetadata = withContext(Dispatchers.IO) {
-        val effectivePin = if (userPin.isBlank()) settings.autoVaultKey else userPin
+        val trimmedPin = userPin.trim()
+        val effectivePin = if (trimmedPin.isBlank()) settings.autoVaultKey else trimmedPin
         val anonKey = settings.supabaseAnonKey.ifBlank { SUPABASE_ANON_KEY }
         val url = settings.supabaseUrl.ifBlank { SUPABASE_URL }
 
         val envelope = createBackupEnvelope(effectivePin)
         val metadata = readEnvelopeMetadata(envelope)
 
-        // Always save latest snapshot to local internal vault first for instant offline safety
+        // Atomically persist snapshot to local vault
         try {
             val backupDir = File(context.filesDir, "backups").apply { mkdirs() }
             val localVaultFile = File(backupDir, "wealthos_latest_backup.wosenc")
-            localVaultFile.writeBytes(envelope)
+            val tmpFile = File(backupDir, "wealthos_latest_backup.wosenc.tmp")
+            tmpFile.writeBytes(envelope)
+            if (!tmpFile.renameTo(localVaultFile)) {
+                localVaultFile.writeBytes(envelope)
+                tmpFile.delete()
+            }
         } catch (_: Exception) {}
 
-        // If Anon Key is present, attempt upload to Supabase Storage
-        if (anonKey.isNotBlank()) {
+        val userId = settings.supabaseUserId?.ifBlank { null }
+        val token = settings.supabaseAccessToken
+        if (anonKey.isNotBlank() && !userId.isNullOrBlank() && !token.isNullOrBlank()) {
             try {
-                val userId = settings.supabaseUserId?.ifBlank { null } ?: "vault"
                 val fileName = "backup_${metadata.timestamp}.wosenc"
-                val token = settings.supabaseAccessToken
                 uploadToSupabaseStorageHttp(url, anonKey, token, userId, fileName, envelope)
             } catch (e: Exception) {
                 val userMsg = when {
                     e.message?.contains("code 0") == true || e.message?.contains("401") == true || e.message?.contains("unauthenticated") == true ->
-                        "Supabase API key invalid or unauthenticated. Saved locally."
+                        "Cloud session expired. Sign in again to upload. Saved locally."
                     e.message?.contains("bucket") == true || e.message?.contains("not found") == true ->
                         "Storage bucket 'backups' not found. Saved locally."
                     else -> "Cloud upload notice: ${e.message}. Saved to local vault."
@@ -322,6 +502,11 @@ class CloudSyncService(
                 settings.lastBackupError = userMsg
                 return@withContext metadata
             }
+        } else {
+            settings.lastBackupTimestamp = metadata.timestamp
+            settings.lastBackupStatus = "LOCAL_ONLY"
+            settings.lastBackupError = "Cloud account not signed in. Encrypted snapshot saved only on this device."
+            return@withContext metadata
         }
 
         settings.lastBackupTimestamp = metadata.timestamp
@@ -333,7 +518,7 @@ class CloudSyncService(
     private fun uploadToSupabaseStorageHttp(
         baseUrl: String,
         anonKey: String,
-        token: String?,
+        token: String,
         userId: String,
         fileName: String,
         data: ByteArray,
@@ -344,19 +529,21 @@ class CloudSyncService(
             requestMethod = "POST"
             doOutput = true
             setRequestProperty("apikey", anonKey)
-            if (!token.isNullOrBlank()) {
-                setRequestProperty("Authorization", "Bearer $token")
-            }
+            setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "application/octet-stream")
             setRequestProperty("x-upsert", "true")
             connectTimeout = 15000
             readTimeout = 30000
         }
-        conn.outputStream.use { it.write(data) }
-        val code = conn.responseCode
-        if (code !in 200..299) {
-            val err = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
-            throw IllegalStateException("Storage upload failed ($code): $err")
+        try {
+            conn.outputStream.use { it.write(data) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val err = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
+                throw IllegalStateException("Storage upload failed ($code): $err")
+            }
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -578,25 +765,31 @@ class CloudSyncService(
             )
         }
 
-        val existingTxns = db.ledgerDao().getAllForBackup().map { it.id }.toSet()
-        val toSkip = txnEntities.count { existingTxns.contains(it.id) }
-        val toRestore = txnEntities.size - toSkip
+        val entriesByTxn = journalEntities.groupBy { it.txnId }
 
-        val newTxns = txnEntities.filterNot { existingTxns.contains(it.id) }
-        val newTxnIds = newTxns.map { it.id }.toSet()
-        val journalEntitiesToInsert = journalEntities.filter { newTxnIds.contains(it.txnId) }
+        val (toSkip, toRestore) = db.withTransaction {
+            val existingTxns = db.ledgerDao().getAllIncludingDeletedForBackup().map { it.id }.toSet()
+            val skipped = txnEntities.count { existingTxns.contains(it.id) }
+            val candidates = txnEntities.filter { it.id.isNotBlank() && !existingTxns.contains(it.id) }
+            val balancedNewTxns = candidates.filter { txn ->
+                val legs = entriesByTxn[txn.id].orEmpty()
+                legs.isNotEmpty() && legs.sumOf { it.amountMinor } == 0L
+            }
+            val newIds = balancedNewTxns.map { it.id }.toSet()
+            val newEntries = journalEntities.filter { newIds.contains(it.txnId) }
 
-        db.withTransaction {
             if (categoryEntities.isNotEmpty()) {
                 db.categoryDao().insertAll(categoryEntities)
             }
             db.accountDao().restoreAccounts(accountEntities)
-            db.ledgerDao().restoreTxns(newTxns)
-            db.ledgerDao().restoreEntries(journalEntitiesToInsert)
+            db.ledgerDao().restoreTxns(balancedNewTxns)
+            db.ledgerDao().restoreEntries(newEntries)
             db.goalDao().restoreGoals(goalEntities)
             db.debtDao().restoreDebts(debtEntities)
             db.chitFundDao().restoreChitFunds(chitEntities)
             db.recurringTxnDao().restoreRecurringTxns(recurringEntities)
+            restoreLifeEventsFromJson(decryptedJson)
+            skipped to balancedNewTxns.size
         }
 
         RestorePreview(
@@ -607,6 +800,192 @@ class CloudSyncService(
             goalsToRestore = goalEntities.size,
             debtsToRestore = debtEntities.size,
         )
+    }
+
+    private suspend fun restoreLifeEventsFromJson(root: JSONObject) {
+        val leDao = db.lifeEventDao()
+        val now = System.currentTimeMillis()
+        fun arr(snake: String, camel: String) = root.optJSONArray(snake) ?: root.optJSONArray(camel) ?: JSONArray()
+
+        val eventsArr = arr("life_events", "lifeEvents")
+        val events = (0 until eventsArr.length()).map { eventsArr.getJSONObject(it) }.map { o ->
+            LifeEventEntity(
+                id = o.optStringLenient("id", "id"),
+                eventType = o.optStringLenient("eventType", "event_type", "MARRIAGE"),
+                name = o.optStringLenient("name", "name", "Life Event"),
+                primaryDate = o.optNullableStringLenient("primaryDate", "primary_date"),
+                city = o.optNullableStringLenient("city", "city"),
+                venue = o.optNullableStringLenient("venue", "venue"),
+                currency = o.optStringLenient("currency", "currency", "INR"),
+                estimatedBudgetMinor = o.optLongLenient("estimatedBudgetMinor", "estimated_budget_minor", 0L),
+                personalSavingsMinor = o.optLongLenient("personalSavingsMinor", "personal_savings_minor", 0L),
+                monthlySavingCapacityMinor = o.optLongLenient("monthlySavingCapacityMinor", "monthly_saving_capacity_minor", 0L),
+                familyContributionExpectationMinor = o.optLongLenient("familyContributionExpectationMinor", "family_contribution_expectation_minor", 0L),
+                additionalFundingReqMinor = o.optLongLenient("additionalFundingReqMinor", "additional_funding_req_minor", 0L),
+                notes = o.optNullableStringLenient("notes", "notes"),
+                status = o.optStringLenient("status", "status", "ACTIVE"),
+                linkedAccountId = o.optNullableStringLenient("linkedAccountId", "linked_account_id"),
+                linkedGoalId = o.optNullableStringLenient("linkedGoalId", "linked_goal_id"),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+                deletedAt = if (o.isNull("deleted_at") && o.isNull("deletedAt")) null else o.optLongLenient("deletedAt", "deleted_at", 0L).takeIf { it > 0L },
+            )
+        }
+        if (events.isNotEmpty()) leDao.restoreEvents(events)
+
+        val catsArr = arr("life_event_categories", "lifeEventCategories")
+        val cats = (0 until catsArr.length()).map { catsArr.getJSONObject(it) }.map { o ->
+            LifeEventCategoryEntity(
+                id = o.optStringLenient("id", "id"),
+                groupCode = o.optStringLenient("groupCode", "group_code", "OTHER"),
+                name = o.optStringLenient("name", "name"),
+                isCustom = o.optBooleanLenient("isCustom", "is_custom", false),
+                sortOrder = o.optIntLenient("sortOrder", "sort_order", 0),
+                archived = o.optBooleanLenient("archived", "archived", false),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (cats.isNotEmpty()) leDao.insertCategoriesIgnore(cats)
+
+        val budgetsArr = arr("life_event_category_budgets", "lifeEventCategoryBudgets")
+        val budgets = (0 until budgetsArr.length()).map { budgetsArr.getJSONObject(it) }.map { o ->
+            LifeEventCategoryBudgetEntity(
+                id = o.optStringLenient("id", "id"),
+                eventId = o.optStringLenient("eventId", "event_id"),
+                categoryId = o.optStringLenient("categoryId", "category_id"),
+                allocatedMinor = o.optLongLenient("allocatedMinor", "allocated_minor", 0L),
+                notes = o.optNullableStringLenient("notes", "notes"),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (budgets.isNotEmpty()) leDao.restoreCategoryBudgets(budgets)
+
+        val vendorsArr = arr("life_event_vendors", "lifeEventVendors")
+        val vendors = (0 until vendorsArr.length()).map { vendorsArr.getJSONObject(it) }.map { o ->
+            LifeEventVendorEntity(
+                id = o.optStringLenient("id", "id"),
+                eventId = o.optStringLenient("eventId", "event_id"),
+                name = o.optStringLenient("name", "name"),
+                categoryId = o.optNullableStringLenient("categoryId", "category_id"),
+                contactNumber = o.optNullableStringLenient("contactNumber", "contact_number"),
+                location = o.optNullableStringLenient("location", "location"),
+                quotedMinor = o.optLongLenient("quotedMinor", "quoted_minor", 0L),
+                agreedMinor = o.optLongLenient("agreedMinor", "agreed_minor", 0L),
+                dueDate = o.optNullableStringLenient("dueDate", "due_date"),
+                agreementNotes = o.optNullableStringLenient("agreementNotes", "agreement_notes"),
+                rating = if (o.isNull("rating")) null else o.optInt("rating").takeIf { it in 1..5 },
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (vendors.isNotEmpty()) leDao.restoreVendors(vendors)
+
+        val expArr = arr("life_event_expenses", "lifeEventExpenses")
+        val expenses = (0 until expArr.length()).map { expArr.getJSONObject(it) }.map { o ->
+            LifeEventExpenseEntity(
+                id = o.optStringLenient("id", "id"),
+                eventId = o.optStringLenient("eventId", "event_id"),
+                categoryId = o.optStringLenient("categoryId", "category_id", "lec_other_emergency"),
+                vendorId = o.optNullableStringLenient("vendorId", "vendor_id"),
+                title = o.optStringLenient("title", "title"),
+                estimatedMinor = o.optLongLenient("estimatedMinor", "estimated_minor", 0L),
+                agreedMinor = o.optLongLenient("agreedMinor", "agreed_minor", 0L),
+                status = o.optStringLenient("status", "status", "PLANNED"),
+                expenseDate = o.optNullableStringLenient("expenseDate", "expense_date"),
+                dueDate = o.optNullableStringLenient("dueDate", "due_date"),
+                paymentMethod = o.optNullableStringLenient("paymentMethod", "payment_method"),
+                paymentAccountId = o.optNullableStringLenient("paymentAccountId", "payment_account_id"),
+                invoiceNumber = o.optNullableStringLenient("invoiceNumber", "invoice_number"),
+                notes = o.optNullableStringLenient("notes", "notes"),
+                isActual = o.optBooleanLenient("isActual", "is_actual", false),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (expenses.isNotEmpty()) leDao.restoreExpenses(expenses)
+
+        val payArr = arr("life_event_payments", "lifeEventPayments")
+        val payments = (0 until payArr.length()).map { payArr.getJSONObject(it) }.map { o ->
+            LifeEventPaymentEntity(
+                id = o.optStringLenient("id", "id"),
+                eventId = o.optStringLenient("eventId", "event_id"),
+                expenseId = o.optStringLenient("expenseId", "expense_id"),
+                txnId = o.optNullableStringLenient("txnId", "txn_id"),
+                paymentKind = o.optStringLenient("paymentKind", "payment_kind", "INSTALLMENT"),
+                amountMinor = o.optLongLenient("amountMinor", "amount_minor", 0L),
+                paymentDate = o.optStringLenient("paymentDate", "payment_date"),
+                paymentMethod = o.optNullableStringLenient("paymentMethod", "payment_method"),
+                accountId = o.optNullableStringLenient("accountId", "account_id"),
+                referenceNote = o.optNullableStringLenient("referenceNote", "reference_note"),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (payments.isNotEmpty()) leDao.restorePayments(payments)
+
+        val conArr = arr("life_event_contributions", "lifeEventContributions")
+        val contribs = (0 until conArr.length()).map { conArr.getJSONObject(it) }.map { o ->
+            LifeEventContributionEntity(
+                id = o.optStringLenient("id", "id"),
+                eventId = o.optStringLenient("eventId", "event_id"),
+                contributorName = o.optStringLenient("contributorName", "contributor_name"),
+                relationshipLabel = o.optNullableStringLenient("relationshipLabel", "relationship_label"),
+                expectedMinor = o.optLongLenient("expectedMinor", "expected_minor", 0L),
+                receivedMinor = o.optLongLenient("receivedMinor", "received_minor", 0L),
+                contributionDate = o.optNullableStringLenient("contributionDate", "contribution_date"),
+                method = o.optNullableStringLenient("method", "method"),
+                accountId = o.optNullableStringLenient("accountId", "account_id"),
+                txnId = o.optNullableStringLenient("txnId", "txn_id"),
+                status = o.optStringLenient("status", "status", "EXPECTED"),
+                notes = o.optNullableStringLenient("notes", "notes"),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (contribs.isNotEmpty()) leDao.restoreContributions(contribs)
+
+        val savArr = arr("life_event_savings_allocations", "lifeEventSavingsAllocations")
+        val savings = (0 until savArr.length()).map { savArr.getJSONObject(it) }.map { o ->
+            LifeEventSavingsAllocationEntity(
+                id = o.optStringLenient("id", "id"),
+                eventId = o.optStringLenient("eventId", "event_id"),
+                month = o.optStringLenient("month", "month"),
+                plannedMinor = o.optLongLenient("plannedMinor", "planned_minor", 0L),
+                actualSavedMinor = o.optLongLenient("actualSavedMinor", "actual_saved_minor", 0L),
+                fromAccountId = o.optNullableStringLenient("fromAccountId", "from_account_id"),
+                toAccountId = o.optNullableStringLenient("toAccountId", "to_account_id"),
+                goalId = o.optNullableStringLenient("goalId", "goal_id"),
+                txnId = o.optNullableStringLenient("txnId", "txn_id"),
+                allocationDate = o.optNullableStringLenient("allocationDate", "allocation_date"),
+                notes = o.optNullableStringLenient("notes", "notes"),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (savings.isNotEmpty()) leDao.restoreSavingsAllocations(savings)
+
+        val offerArr = arr("life_event_loan_offers", "lifeEventLoanOffers")
+        val offers = (0 until offerArr.length()).map { offerArr.getJSONObject(it) }.map { o ->
+            LifeEventLoanOfferEntity(
+                id = o.optStringLenient("id", "id"),
+                eventId = o.optStringLenient("eventId", "event_id"),
+                lenderLabel = o.optStringLenient("lenderLabel", "lender_label", "Loan Offer"),
+                principalMinor = o.optLongLenient("principalMinor", "principal_minor", 0L),
+                annualRateBps = o.optIntLenient("annualRateBps", "annual_rate_bps", 0),
+                tenureMonths = o.optIntLenient("tenureMonths", "tenure_months", 12),
+                processingFeeMinor = o.optLongLenient("processingFeeMinor", "processing_fee_minor", 0L),
+                gstOnFeeBps = o.optIntLenient("gstOnFeeBps", "gst_on_fee_bps", 0),
+                additionalChargesMinor = o.optLongLenient("additionalChargesMinor", "additional_charges_minor", 0L),
+                repaymentMethod = o.optStringLenient("repaymentMethod", "repayment_method", "REDUCING_BALANCE"),
+                firstPaymentDate = o.optNullableStringLenient("firstPaymentDate", "first_payment_date"),
+                notes = o.optNullableStringLenient("notes", "notes"),
+                createdAt = o.optLongLenient("createdAt", "created_at", now),
+                updatedAt = o.optLongLenient("updatedAt", "updated_at", now),
+            )
+        }
+        if (offers.isNotEmpty()) leDao.restoreLoanOffers(offers)
     }
 
     fun readEnvelopeMetadata(envelope: ByteArray): BackupMetadata {
@@ -683,19 +1062,21 @@ class CloudSyncService(
 
         // Decrypt with derived key and verify AEAD AAD
         val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val candidates = if (userPin.isNotBlank()) {
-            listOf(userPin)
-        } else {
-            listOf(settings.autoVaultKey)
+        val trimmedUserPin = userPin.trim()
+        val candidates = buildList {
+            if (trimmedUserPin.isNotBlank()) add(trimmedUserPin)
+            if (userPin.isNotBlank() && userPin != trimmedUserPin) add(userPin)
+            if (trimmedUserPin.isBlank()) add(settings.autoVaultKey)
         }
 
         var decryptedBytes: ByteArray? = null
         for (candidate in candidates) {
             if (candidate.isBlank()) continue
             val pinChars = candidate.toCharArray()
+            var secretKeyBytes: ByteArray? = null
             try {
                 val pbeSpec = PBEKeySpec(pinChars, salt, 100_000, 256)
-                val secretKeyBytes = factory.generateSecret(pbeSpec).encoded
+                secretKeyBytes = factory.generateSecret(pbeSpec).encoded
                 pbeSpec.clearPassword()
                 val secretKey = SecretKeySpec(secretKeyBytes, "AES")
 
@@ -703,11 +1084,11 @@ class CloudSyncService(
                 cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
                 cipher.updateAAD(metadataBytes)
                 decryptedBytes = cipher.doFinal(ciphertext)
-                java.util.Arrays.fill(secretKeyBytes, 0.toByte())
                 break
             } catch (_: Exception) {
                 // Try next candidate or fail
             } finally {
+                secretKeyBytes?.let { java.util.Arrays.fill(it, 0.toByte()) }
                 java.util.Arrays.fill(pinChars, '\u0000')
             }
         }
@@ -716,14 +1097,18 @@ class CloudSyncService(
             throw SecurityException("Incorrect PIN / password or corrupted backup payload.")
         }
 
-        // Secondary data integrity verification
-        val calculatedHash = sha256(decryptedBytes)
-        if (metadata.checksumSha256.isNotBlank() && metadata.checksumSha256 != calculatedHash) {
-            throw SecurityException("Backup integrity verification failed: data hash mismatch.")
-        }
+        return try {
+            // Secondary data integrity verification (strict check matching Web)
+            val calculatedHash = sha256(decryptedBytes)
+            if (metadata.checksumSha256.isBlank() || metadata.checksumSha256 != calculatedHash) {
+                throw SecurityException("Backup integrity verification failed: data hash mismatch.")
+            }
 
-        val json = JSONObject(String(decryptedBytes, Charsets.UTF_8))
-        return metadata to json
+            val json = JSONObject(String(decryptedBytes, Charsets.UTF_8))
+            metadata to json
+        } finally {
+            java.util.Arrays.fill(decryptedBytes, 0.toByte())
+        }
     }
 
     private fun sha256(bytes: ByteArray): String =

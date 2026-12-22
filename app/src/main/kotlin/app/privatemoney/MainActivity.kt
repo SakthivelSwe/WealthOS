@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
@@ -21,14 +23,17 @@ import app.privatemoney.notification.NotificationHub
 import app.privatemoney.security.BiometricAuth
 import app.privatemoney.ui.PmosRoot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.widget.Toast
+import java.net.URI
 
 class MainActivity : FragmentActivity() {
     private val app get() = application as App
     private var prompting = false
     private var pendingAction by mutableStateOf<String?>(null)
+    private var idleCheckJob: Job? = null
 
     companion object {
         private const val REQUEST_CODE_NOTIFICATIONS = 1001
@@ -41,7 +46,28 @@ class MainActivity : FragmentActivity() {
         handleNotificationAction(intent)
         handleDeepLinkAuth(intent)
 
-        // Request POST_NOTIFICATIONS runtime permission on Android 13+ (API 33+)
+        NightlyReminderScheduler.scheduleNightlyAlarms(this)
+        if (app.settings.onboarded) {
+            requestNotificationPermissionIfNeeded()
+        }
+
+        setContent {
+            val locked by app.lock.locked.collectAsState()
+
+            PmosRoot(
+                app = app,
+                locked = locked,
+                onUnlock = ::promptUnlock,
+                onSecureFlagChange = ::updateSecureFlag,
+                initialAction = pendingAction,
+                onActionConsumed = { pendingAction = null },
+                onRequireReauth = ::promptReauth,
+                onOnboardingCompleted = ::requestNotificationPermissionIfNeeded,
+            )
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(
@@ -51,45 +77,68 @@ class MainActivity : FragmentActivity() {
                 )
             }
         }
+    }
 
-        // Arm exact 9:00 PM and 10:00 PM nightly reminders
-        NightlyReminderScheduler.scheduleNightlyAlarms(this)
-
-        setContent {
-            val locked by app.lock.locked.collectAsState()
-            PmosRoot(
-                app = app,
-                locked = locked,
-                onUnlock = ::promptUnlock,
-                onSecureFlagChange = ::updateSecureFlag,
-                initialAction = pendingAction,
-                onActionConsumed = { pendingAction = null },
-            )
-        }
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        app.lock.onUserInteraction()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleNotificationAction(intent)
         handleDeepLinkAuth(intent)
     }
 
+    private fun isTrustedAuthUri(uri: android.net.Uri): Boolean {
+        if (uri.scheme == "wealthos" && (uri.host == "login-callback" || uri.host == "auth")) {
+            return true
+        }
+        if (uri.scheme.equals("https", ignoreCase = true)) {
+            val configuredHost = runCatching { URI(app.settings.supabaseUrl).host }.getOrNull()
+            return !configuredHost.isNullOrBlank() && uri.host.equals(configuredHost, ignoreCase = true)
+        }
+        return false
+    }
+
     private fun handleDeepLinkAuth(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (uri.scheme == "wealthos" || uri.host?.contains("supabase") == true || uri.host?.contains("pages.dev") == true) {
-            val fullUrl = uri.toString()
-            lifecycleScope.launch(Dispatchers.IO) {
-                val email = app.authService.currentUserEmail() ?: app.settings.supabaseUserEmail ?: ""
-                val res = app.authService.verifyTokenOrLink(email, fullUrl)
+        // Reject unsolicited auth deep links while vault is locked
+        if (app.lock.locked.value) {
+            Toast.makeText(this, "Unlock WealthOS before completing authentication.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!isTrustedAuthUri(uri)) return
+
+        val fullUrl = uri.toString()
+        val previousUserId = app.settings.supabaseUserId
+        lifecycleScope.launch(Dispatchers.IO) {
+            val email = app.authService.currentUserEmail() ?: app.settings.supabaseUserEmail ?: ""
+            val res = app.authService.verifyTokenOrLink(email, fullUrl)
+            withContext(Dispatchers.Main) {
                 if (res.isSuccess) {
-                    val syncRes = app.syncEngine.syncAll()
-                    withContext(Dispatchers.Main) {
+                    val newUserId = res.getOrNull()
+                    if (!previousUserId.isNullOrBlank() && previousUserId != newUserId) {
+                        // Never silently upload previous user's local ledger into a different user's account
                         Toast.makeText(
                             this@MainActivity,
-                            "Cloud account verified! Pulled ${syncRes.accountsPulled} accounts.",
-                            Toast.LENGTH_LONG
+                            "Account changed. Open Cloud Sync to review or switch local vault.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Cloud account authenticated. Open Cloud Sync to synchronize.",
+                            Toast.LENGTH_SHORT,
                         ).show()
                     }
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Sign-in verification failed: ${res.exceptionOrNull()?.message ?: "Invalid link"}",
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
             }
         }
@@ -124,25 +173,51 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         updateSecureFlag()
+        app.lock.onUserInteraction()
     }
 
     override fun onStart() {
         super.onStart()
         app.lock.onForeground()
-        if (app.lock.locked.value) promptUnlock()
+        if (app.lock.locked.value && BiometricAuth.isAvailable(this)) {
+            promptUnlock()
+        }
+        idleCheckJob?.cancel()
+        idleCheckJob = lifecycleScope.launch {
+            while (true) {
+                delay(10_000L)
+                app.lock.checkIdleTimeout()
+            }
+        }
     }
 
     override fun onStop() {
         super.onStop()
+        idleCheckJob?.cancel()
+        idleCheckJob = null
         app.lock.onBackground()
     }
 
     private fun promptUnlock() {
-        if (prompting) return
+        if (prompting || !BiometricAuth.isAvailable(this)) return
         prompting = true
+        app.lock.setPromptingAuthentication(true)
         BiometricAuth.prompt(this, getString(R.string.unlock_prompt)) { success ->
             prompting = false
+            app.lock.setPromptingAuthentication(false)
             if (success) app.lock.unlocked()
+        }
+    }
+
+    private fun promptReauth(reason: String, onVerified: (Boolean) -> Unit) {
+        if (!BiometricAuth.isAvailable(this)) {
+            onVerified(true)
+            return
+        }
+        app.lock.setPromptingAuthentication(true)
+        BiometricAuth.prompt(this, reason) { success ->
+            app.lock.setPromptingAuthentication(false)
+            onVerified(success)
         }
     }
 }

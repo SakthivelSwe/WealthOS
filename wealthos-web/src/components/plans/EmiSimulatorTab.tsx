@@ -1,12 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { useData } from '../../hooks/useData';
 import { calculateEmi, evaluateEmiAffordability } from '../../lib/emiSimulator';
-import { formatIndian } from '../../lib/money';
+import { formatIndian, parsePercentBps } from '../../lib/money';
+import { parseMoney } from '../../types';
 import { Tilt3DCard } from '../shared/Tilt3DCard';
 import { Calculator, ShieldAlert, CheckCircle, Clock, AlertTriangle, ArrowRight, Info } from 'lucide-react';
 
 export function EmiSimulatorTab() {
-  const { financialProfile, activeCycle, accounts } = useData();
+  const { financialProfile, activeCycle, accounts, settings } = useData();
+  const currency = settings?.currency || 'INR';
 
   const [priceStr, setPriceStr] = useState<string>('500000');
   const [downPaymentStr, setDownPaymentStr] = useState<string>('0');
@@ -14,24 +16,17 @@ export function EmiSimulatorTab() {
   const [tenureMonths, setTenureMonths] = useState<number>(36);
   const [cooldownActivated, setCooldownActivated] = useState<boolean>(false);
 
-  const pricePaise = useMemo(() => {
-    const p = Math.max(0, parseInt(priceStr.replace(/[^0-9]/g, ''), 10) || 0);
-    return p * 100;
-  }, [priceStr]);
-
-  const downPaymentPaise = useMemo(() => {
-    const d = Math.max(0, parseInt(downPaymentStr.replace(/[^0-9]/g, ''), 10) || 0);
-    return d * 100;
-  }, [downPaymentStr]);
+  const pricePaise = useMemo(() => Math.max(0, parseMoney(priceStr, currency)), [priceStr, currency]);
+  const downPaymentPaise = useMemo(() => Math.max(0, parseMoney(downPaymentStr, currency)), [downPaymentStr, currency]);
 
   const loanPrincipalPaise = Math.max(0, pricePaise - downPaymentPaise);
-  const annualRate = Math.max(0, parseFloat(rateStr) || 0);
+  const annualRateBps = useMemo(() => Math.min(4000, Math.max(0, parsePercentBps(rateStr))), [rateStr]);
 
   // Run exact EMI calculation (§5.10 / Appendix A.5)
   const emiResult = useMemo(() => {
     if (loanPrincipalPaise <= 0 || tenureMonths <= 0) return null;
-    return calculateEmi(loanPrincipalPaise, annualRate, tenureMonths);
-  }, [loanPrincipalPaise, annualRate, tenureMonths]);
+    return calculateEmi(loanPrincipalPaise, annualRateBps / 100, tenureMonths);
+  }, [loanPrincipalPaise, annualRateBps, tenureMonths]);
 
   // Run Affordability & Job-Loss Check
   const salaryPaise = activeCycle?.salary_paise || 3220000;

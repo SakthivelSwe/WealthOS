@@ -44,8 +44,10 @@ export function parseMoney(raw: string | number | null | undefined, minorUnit: n
     s.endsWith('Dr') || s.endsWith('DR') || s.endsWith('dr') ||
     s.startsWith('-');
 
-  // Keep only digits and decimal point
-  const clean = s.replace(/[^0-9.]/g, '');
+  // Strip currency words/abbreviations like "Rs.", "INR", "USD" BEFORE stripping non-numeric chars
+  // so the period in "Rs." is not treated as a decimal separator (e.g. "Rs. 1,500.00").
+  const withoutPrefixes = s.replace(/[A-Za-z]+\.?/g, '');
+  const clean = withoutPrefixes.replace(/[^0-9.]/g, '');
   if (!clean) return 0;
 
   const parts = clean.split('.');
@@ -107,4 +109,36 @@ export function formatIndian(
     : '';
 
   return `${isNeg ? '-' : ''}${symbol}${grouped}${fracStr}`;
+}
+
+/**
+ * Parses a percentage string or number (e.g. "11.5", "12", "0.25%") into integer basis points
+ * (1% = 100 bps, 11.5% = 1150 bps) using pure string/integer arithmetic.
+ */
+export function parsePercentBps(raw: string | number | null | undefined): number {
+  if (raw === null || raw === undefined) return 0;
+  const s = String(raw).trim().replace(/%/g, '').replace(/[^0-9.]/g, '');
+  if (!s) return 0;
+  const dotIdx = s.indexOf('.');
+  const intPart = dotIdx >= 0 ? s.slice(0, dotIdx) : s;
+  const fracPart = dotIdx >= 0 ? s.slice(dotIdx + 1).replace(/\./g, '') : '';
+  const whole = parseInt(intPart || '0', 10) || 0;
+  const fracPadded = fracPart.slice(0, 2).padEnd(2, '0');
+  const frac = parseInt(fracPadded || '0', 10) || 0;
+  return whole * 100 + frac;
+}
+
+/**
+ * Formats integer basis points (e.g. 1150 -> "11.50%" or "11.5%") without floats.
+ */
+export function formatBpsPercent(bps: number, trimTrailingZeros: boolean = true): string {
+  const safe = Math.trunc(bps);
+  const sign = safe < 0 ? '-' : '';
+  const abs = Math.abs(safe);
+  const whole = Math.floor(abs / 100);
+  const frac = abs % 100;
+  if (frac === 0 && trimTrailingZeros) return `${sign}${whole}%`;
+  const fracStr = String(frac).padStart(2, '0');
+  const trimmedFrac = trimTrailingZeros ? fracStr.replace(/0+$/, '') : fracStr;
+  return `${sign}${whole}.${trimmedFrac}%`;
 }

@@ -11,8 +11,11 @@ import app.privatemoney.domain.imports.DetectedFormat
 import app.privatemoney.domain.imports.DuplicateCandidate
 import app.privatemoney.domain.imports.DuplicateDetector
 import app.privatemoney.domain.imports.FileSniffer
+import app.privatemoney.domain.imports.ImportLimits
+import app.privatemoney.domain.imports.ImportRejectedException
 import app.privatemoney.domain.imports.Likelihood
 import app.privatemoney.domain.imports.ParsedStatementRow
+import app.privatemoney.domain.imports.RejectReason
 import app.privatemoney.domain.imports.StatementParser
 import app.privatemoney.domain.ledger.TransactionDraft
 import app.privatemoney.domain.ledger.TransactionType
@@ -93,11 +96,27 @@ class ImportViewModel(private val app: App) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = app.applicationContext
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalArgumentException("Could not read file from device storage.")
+                val limits = ImportLimits()
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > limits.maxBytes) {
+                            throw ImportRejectedException(
+                                RejectReason.TOO_LARGE
+                            )
+                        }
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                } ?: throw IllegalArgumentException("Could not read file from device storage.")
 
-                CsvFormat.requireSize(bytes.size.toLong())
-                val head = bytes.sliceArray(0 until minOf(100, bytes.size))
+                CsvFormat.requireSize(bytes.size.toLong(), limits)
+                val head = bytes.sliceArray(0 until minOf(4096, bytes.size))
                 val detected = FileSniffer.sniff(head)
 
                 val parseResult = when (detected) {
@@ -105,14 +124,8 @@ class ImportViewModel(private val app: App) : ViewModel() {
                         val text = String(bytes, Charsets.UTF_8)
                         StatementParser.parseCsv(text)
                     }
-                    DetectedFormat.ZIP_XLSX -> {
-                        // Extract text representation from spreadsheet cells
-                        val text = String(bytes, Charsets.ISO_8859_1)
-                        StatementParser.parseCsv(text)
-                    }
-                    DetectedFormat.PDF -> {
-                        val text = String(bytes, Charsets.ISO_8859_1)
-                        StatementParser.parseCsv(text)
+                    DetectedFormat.ZIP_XLSX, DetectedFormat.PDF, DetectedFormat.OLE_XLS -> {
+                        throw IllegalArgumentException("Please export your bank statement as CSV or TSV text before importing.")
                     }
                     else -> throw IllegalArgumentException("Unsupported format ($detected). Please provide CSV or text statement.")
                 }
@@ -131,9 +144,10 @@ class ImportViewModel(private val app: App) : ViewModel() {
                 // Check duplicates against existing ledger transactions
                 val accountId = _state.value.selectedAccountId.orEmpty()
                 val existingTxns = app.database.ledgerDao().getAllForBackup().filter { it.accountId == accountId }
-                val candidates = existingTxns.map { t ->
+                val candidates = existingTxns.mapNotNull { t ->
+                    val parsedDate = runCatching { java.time.LocalDate.parse(t.localDate) }.getOrNull() ?: return@mapNotNull null
                     DuplicateCandidate(
-                        date = java.time.LocalDate.parse(t.localDate),
+                        date = parsedDate,
                         amountMinor = t.amountMinor,
                         merchant = t.merchant,
                         reference = null,
@@ -198,23 +212,32 @@ class ImportViewModel(private val app: App) : ViewModel() {
 
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            val currency = app.settings.currency
+            val targetAcct = s.accounts.find { it.id == accountId }
+            val currency = Currency.fromCode(targetAcct?.currency) ?: app.settings.currency
             var imported = 0
             var failed = 0
 
-            // Categories lookup
-            val defaultCategory = app.database.categoryDao().getAllForBackup().firstOrNull()
+            val allCategories = app.database.categoryDao().getAllForBackup()
+            val defaultExpenseCat = allCategories.firstOrNull { it.kind == "EXPENSE" } ?: allCategories.firstOrNull()
+            val defaultIncomeCat = allCategories.firstOrNull { it.kind == "INCOME" }
 
             for (item in selectedRows) {
                 try {
                     val row = item.row
+                    // Self-transfers parsed from single statement cannot safely create cross-account transfers without destination; map cleanly
+                    val normalizedType = if (row.type == TransactionType.TRANSFER) TransactionType.EXPENSE else row.type
+                    val catId = if (normalizedType == TransactionType.EXPENSE) {
+                        defaultExpenseCat?.id ?: "cat_misc"
+                    } else {
+                        defaultIncomeCat?.id ?: "cat_income_0"
+                    }
                     val draft = TransactionDraft(
                         id = "imp_" + UUID.randomUUID().toString().replace("-", ""),
-                        type = row.type,
+                        type = normalizedType,
                         amountMinor = row.amountMinor,
                         currency = currency,
                         accountId = accountId,
-                        categoryId = if (row.type == TransactionType.EXPENSE) (defaultCategory?.id ?: "cat_misc") else "cat_income_0",
+                        categoryId = catId,
                         toAccountId = null,
                     )
 
@@ -225,7 +248,7 @@ class ImportViewModel(private val app: App) : ViewModel() {
                         description = row.description,
                         source = "STATEMENT_IMPORT",
                         imported = true,
-                        needWant = defaultCategory?.needWant,
+                        needWant = defaultExpenseCat?.needWant,
                     )
 
                     app.ledger.record(draft, details)

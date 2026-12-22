@@ -42,12 +42,15 @@ jobs:
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
+            IS_PRERELEASE="false"
           else
-            VER="$(grep 'versionName =' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')"
-            TAG="v${VER}"
+            # Rolling main-branch preview builds use an edge tag so immutable v* releases are never clobbered
+            TAG="edge"
+            IS_PRERELEASE="true"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: ${TAG}"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG} (prerelease=${IS_PRERELEASE})"
 
       - name: Run Tests and Lint
         run: ./gradlew --no-daemon :domain:test :app:testDebugUnitTest :app:lintDebug
@@ -125,17 +128,30 @@ jobs:
           echo "" >> "$RUNNER_TEMP/notes.md"
           echo "Verify SHA-256 checksum in .sha256 before installing." >> "$RUNNER_TEMP/notes.md"
 
+          IS_PRERELEASE="${{ steps.version_step.outputs.is_prerelease }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists. Updating APK assets and title..."
             gh release upload "$TAG" dist/* --clobber
-            gh release edit "$TAG" --title "$RELEASE_TITLE" --latest --notes-file "$RUNNER_TEMP/notes.md"
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              gh release edit "$TAG" --title "$RELEASE_TITLE" --prerelease --notes-file "$RUNNER_TEMP/notes.md"
+            else
+              gh release edit "$TAG" --title "$RELEASE_TITLE" --latest --notes-file "$RUNNER_TEMP/notes.md"
+            fi
           else
             echo "Creating new release $TAG..."
-            gh release create "$TAG" dist/* \
-              --target "${GITHUB_SHA}" \
-              --title "$RELEASE_TITLE" \
-              --latest \
-              --notes-file "$RUNNER_TEMP/notes.md"
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              gh release create "$TAG" dist/* \
+                --target "${GITHUB_SHA}" \
+                --title "$RELEASE_TITLE" \
+                --prerelease \
+                --notes-file "$RUNNER_TEMP/notes.md"
+            else
+              gh release create "$TAG" dist/* \
+                --target "${GITHUB_SHA}" \
+                --title "$RELEASE_TITLE" \
+                --latest \
+                --notes-file "$RUNNER_TEMP/notes.md"
+            fi
           fi
 
       - name: Clean Keystore

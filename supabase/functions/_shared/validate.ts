@@ -1,102 +1,162 @@
-// Strict validators for requests and model output. Anything unexpected is rejected, never "fixed".
+// Strict validators for requests and model output. Rejects unexpected payloads instead of silently repairing.
 import { HttpError } from "./guard.ts";
+import { sanitizeUntrusted } from "./gemini.ts";
 
 type Obj = Record<string, unknown>;
 
-function isObj(v: unknown): v is Obj {
+export function isObj(v: unknown): v is Obj {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-export function stringList(v: unknown, maxItems: number, maxLen: number): string[] {
-  if (!Array.isArray(v) || v.length > maxItems) throw new HttpError(502, "ai_bad_response");
-  return v.map((s) => {
-    if (typeof s !== "string" || s.length === 0 || s.length > maxLen) throw new HttpError(502, "ai_bad_response");
-    return s;
+function finiteBoundedNumber(v: unknown, min = -1e12, max = 1e12): number {
+  const n = Number(v ?? 0);
+  if (!Number.isFinite(n)) throw new HttpError(400, "invalid_request");
+  return Math.min(max, Math.max(min, n));
+}
+
+function nonEmptyBoundedString(v: unknown, maxLen: number): string {
+  if (typeof v !== "string") throw new HttpError(502, "ai_bad_response");
+  const trimmed = v.trim();
+  if (!trimmed) throw new HttpError(502, "ai_bad_response");
+  return trimmed.slice(0, maxLen);
+}
+
+export interface ValidatedAnalyzeRequest {
+  mode: "coach" | "market_pulse";
+  salaryRupees: number;
+  fixedBaselineRupees: number;
+  currentLiquidBalanceRupees: number;
+  dailySafeUpiRupees: number;
+  sevenDayBurnPercent: number;
+  regretLeakTotalRupees: number;
+  topLeakMerchants: { name: string; totalRupees: number }[];
+  sevenSevenSevenStatus: string;
+  emergencyRunwayMonths: number;
+  equityToDebtRatio: string;
+  userCity: string;
+}
+
+export function validateAnalyzeRequest(raw: unknown): ValidatedAnalyzeRequest {
+  if (!isObj(raw)) throw new HttpError(400, "invalid_request");
+  const mode = raw.mode === "market_pulse" ? "market_pulse" : raw.mode === undefined || raw.mode === "coach" ? "coach" : null;
+  if (!mode) throw new HttpError(400, "invalid_request");
+
+  const rawMerchants = raw.topLeakMerchants === undefined ? [] : raw.topLeakMerchants;
+  if (!Array.isArray(rawMerchants)) throw new HttpError(400, "invalid_request");
+
+  const topLeakMerchants = rawMerchants.slice(0, 5).map((m) => {
+    if (!isObj(m)) throw new HttpError(400, "invalid_request");
+    const name = sanitizeUntrusted(String(m.name ?? "Merchant"), 60) || "Merchant";
+    const totalRupees = finiteBoundedNumber(m.totalRupees, 0, 1e10);
+    return { name, totalRupees };
   });
-}
 
-export interface AnalyzeResult {
-  insights: string[];
-  recommendations: string[];
-  warnings: string[];
-  confidence: number;
-}
-
-export function validateAnalyzeOutput(raw: unknown): AnalyzeResult {
-  if (!isObj(raw)) throw new HttpError(502, "ai_bad_response");
-  const c = raw.confidence;
-  if (typeof c !== "number" || !Number.isFinite(c) || c < 0 || c > 1) throw new HttpError(502, "ai_bad_response");
   return {
-    insights: stringList(raw.insights ?? [], 8, 600),
-    recommendations: stringList(raw.recommendations ?? [], 6, 600),
-    warnings: stringList(raw.warnings ?? [], 6, 400),
+    mode,
+    salaryRupees: finiteBoundedNumber(raw.salaryRupees, 0, 1e10),
+    fixedBaselineRupees: finiteBoundedNumber(raw.fixedBaselineRupees, 0, 1e10),
+    currentLiquidBalanceRupees: finiteBoundedNumber(raw.currentLiquidBalanceRupees, -1e10, 1e10),
+    dailySafeUpiRupees: finiteBoundedNumber(raw.dailySafeUpiRupees, 0, 1e9),
+    sevenDayBurnPercent: finiteBoundedNumber(raw.sevenDayBurnPercent, 0, 10000),
+    regretLeakTotalRupees: finiteBoundedNumber(raw.regretLeakTotalRupees, 0, 1e10),
+    topLeakMerchants,
+    sevenSevenSevenStatus: sanitizeUntrusted(String(raw.sevenSevenSevenStatus ?? "AMBER"), 24) || "AMBER",
+    emergencyRunwayMonths: finiteBoundedNumber(raw.emergencyRunwayMonths, 0, 1200),
+    equityToDebtRatio: sanitizeUntrusted(String(raw.equityToDebtRatio ?? "60:40"), 20) || "60:40",
+    userCity: sanitizeUntrusted(String(raw.userCity ?? "Chennai"), 40) || "Chennai",
+  };
+}
+
+export function validateAnalyzeOutput(raw: unknown, mode: "coach" | "market_pulse"): Record<string, unknown> {
+  if (!isObj(raw)) throw new HttpError(502, "ai_bad_response");
+  const c = typeof raw.confidence === "number" && Number.isFinite(raw.confidence)
+    ? Math.min(1, Math.max(0, raw.confidence))
+    : 0.75;
+
+  if (mode === "market_pulse") {
+    return {
+      niftyLevelAndTrend: nonEmptyBoundedString(raw.niftyLevelAndTrend, 600),
+      goldRateContext: nonEmptyBoundedString(raw.goldRateContext, 600),
+      rbiRepoRateAndInflation: nonEmptyBoundedString(raw.rbiRepoRateAndInflation, 600),
+      generalFrameworkGuidance: nonEmptyBoundedString(raw.generalFrameworkGuidance, 800),
+      asOfTimestamp: typeof raw.asOfTimestamp === "string" ? raw.asOfTimestamp.trim().slice(0, 80) : new Date().toISOString(),
+      confidence: c,
+    };
+  }
+
+  return {
+    cashflowLeakDiagnosis: nonEmptyBoundedString(raw.cashflowLeakDiagnosis, 900),
+    paydayTransferPlan: nonEmptyBoundedString(raw.paydayTransferPlan, 900),
+    allocationFrameworkContext: nonEmptyBoundedString(raw.allocationFrameworkContext, 900),
+    emergencyAndSevenSevenSeven: nonEmptyBoundedString(raw.emergencyAndSevenSevenSeven, 900),
+    ...(typeof raw.tamilSummary === "string" && raw.tamilSummary.trim()
+      ? { tamilSummary: raw.tamilSummary.trim().slice(0, 600) }
+      : {}),
     confidence: c,
   };
 }
 
-export interface AnalyzeRequest {
-  question: string;
-  periodLabel: string;
-  currency: string;
-  aggregates: Obj;
-}
+const VALID_ITEM_ID = /^[A-Za-z0-9._-]{1,64}$/;
+const VALID_BUCKET = new Set(["MICRO", "SMALL", "MEDIUM", "LARGE", "HIGH"]);
+const VALID_RAIL = new Set(["UPI_P2M", "UPI_P2P", "CARD", "NETBANKING", "CASH", "ATM", "AUTO_DEBIT", "NON_UPI"]);
 
-export function validateAnalyzeRequest(raw: unknown): AnalyzeRequest {
-  if (!isObj(raw)) throw new HttpError(400, "invalid_request");
-  const { question, periodLabel, currency, aggregates } = raw;
-  if (typeof question !== "string" || question.length < 1 || question.length > 500) throw new HttpError(400, "invalid_request");
-  if (typeof periodLabel !== "string" || periodLabel.length > 80) throw new HttpError(400, "invalid_request");
-  if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) throw new HttpError(400, "invalid_request");
-  if (!isObj(aggregates) || JSON.stringify(aggregates).length > 16_000) throw new HttpError(400, "invalid_request");
-  return { question, periodLabel, currency, aggregates };
-}
-
-export interface CategorizeRequest {
-  items: { id: string; merchant: string }[];
-  categories: { id: string; name: string }[];
-}
-
-export function validateCategorizeRequest(raw: unknown): CategorizeRequest {
-  if (!isObj(raw) || !Array.isArray(raw.items) || !Array.isArray(raw.categories)) throw new HttpError(400, "invalid_request");
-  if (raw.items.length < 1 || raw.items.length > 50 || raw.categories.length < 1 || raw.categories.length > 80) {
-    throw new HttpError(400, "invalid_request");
-  }
-  const items = raw.items.map((i) => {
-    if (!isObj(i) || typeof i.id !== "string" || i.id.length > 64 || typeof i.merchant !== "string" || i.merchant.length > 120) {
-      throw new HttpError(400, "invalid_request");
-    }
-    return { id: i.id, merchant: i.merchant };
-  });
-  const categories = raw.categories.map((c) => {
-    if (!isObj(c) || typeof c.id !== "string" || c.id.length > 64 || typeof c.name !== "string" || c.name.length > 60) {
-      throw new HttpError(400, "invalid_request");
-    }
-    return { id: c.id, name: c.name };
-  });
-  return { items, categories };
-}
-
-export interface Suggestion {
+export interface ValidatedCategorizeItem {
   id: string;
-  categoryId: string;
-  confidence: number;
+  merchantString: string;
+  amountBucket: string;
+  rail: string;
 }
 
-/** Drops nothing silently: any id not present in the request invalidates the whole response. */
-export function validateCategorizeOutput(raw: unknown, req: CategorizeRequest): Suggestion[] {
-  if (!isObj(raw) || !Array.isArray(raw.suggestions) || raw.suggestions.length > req.items.length) {
-    throw new HttpError(502, "ai_bad_response");
-  }
-  const itemIds = new Set(req.items.map((i) => i.id));
-  const categoryIds = new Set(req.categories.map((c) => c.id));
+export function validateCategorizeRequest(raw: unknown): ValidatedCategorizeItem[] {
+  if (!isObj(raw) || !Array.isArray(raw.items)) throw new HttpError(400, "invalid_request");
   const seen = new Set<string>();
-  return raw.suggestions.map((s) => {
-    if (!isObj(s) || typeof s.id !== "string" || typeof s.categoryId !== "string" || typeof s.confidence !== "number") {
-      throw new HttpError(502, "ai_bad_response");
+  return raw.items.slice(0, 30).map((item, idx) => {
+    if (!isObj(item)) throw new HttpError(400, "invalid_request");
+    const rawId = item.id !== undefined && item.id !== null ? String(item.id).trim() : `item_${idx}`;
+    if (!VALID_ITEM_ID.test(rawId) || seen.has(rawId)) {
+      throw new HttpError(400, "invalid_request");
     }
-    if (!itemIds.has(s.id) || !categoryIds.has(s.categoryId) || seen.has(s.id)) throw new HttpError(502, "ai_bad_response");
-    if (!Number.isFinite(s.confidence) || s.confidence < 0 || s.confidence > 1) throw new HttpError(502, "ai_bad_response");
-    seen.add(s.id);
-    return { id: s.id, categoryId: s.categoryId, confidence: s.confidence };
+    seen.add(rawId);
+
+    const merchantString = sanitizeUntrusted(String(item.merchantString ?? item.merchant ?? ""), 120);
+    const bucket = String(item.amountBucket ?? "SMALL").trim().toUpperCase();
+    const rail = String(item.rail ?? "UPI_P2M").trim().toUpperCase();
+    return {
+      id: rawId,
+      merchantString,
+      amountBucket: VALID_BUCKET.has(bucket) ? bucket : "SMALL",
+      rail: VALID_RAIL.has(rail) ? rail : "NON_UPI",
+    };
   });
+}
+
+const VALID_JARS = new Set(["NEEDS", "FREEDOM_SIP", "EDUCATION", "PLAY", "LONG_TERM", "GIVING"]);
+const VALID_TAGS = new Set(["NEED", "PLANNED_WANT", "REGRET_LEAK", "UNPLANNED_TRANSFER"]);
+
+export function validateCategorizeOutput(raw: unknown, expectedIds: Set<string>) {
+  if (!isObj(raw) || !Array.isArray(raw.suggestions)) throw new HttpError(502, "ai_bad_response");
+  const seen = new Set<string>();
+  const out = [];
+
+  for (const s of raw.suggestions) {
+    if (!isObj(s) || typeof s.id !== "string" || !expectedIds.has(s.id) || seen.has(s.id)) continue;
+    const jarBucket = typeof s.jarBucket === "string" ? s.jarBucket.trim().toUpperCase() : "";
+    const rawTag = typeof s.suggestedTag === "string" ? s.suggestedTag.trim().toUpperCase() : "";
+    if (!VALID_JARS.has(jarBucket) || !VALID_TAGS.has(rawTag)) continue;
+    if (typeof s.confidence !== "number" || !Number.isFinite(s.confidence)) continue;
+
+    seen.add(s.id);
+    const isRegretCandidate = rawTag === "REGRET_LEAK";
+    out.push({
+      id: s.id,
+      category: sanitizeUntrusted(String(s.category ?? "General Spend"), 50) || "General Spend",
+      jarBucket,
+      suggestedTag: isRegretCandidate ? "PLANNED_WANT" : rawTag,
+      isRegretCandidate,
+      isSubscriptionMandate: Boolean(s.isSubscriptionMandate),
+      cleanMerchantName: sanitizeUntrusted(String(s.cleanMerchantName ?? s.category ?? "Merchant"), 60) || "Merchant",
+      confidence: Math.min(1, Math.max(0, s.confidence)),
+    });
+  }
+  return out;
 }

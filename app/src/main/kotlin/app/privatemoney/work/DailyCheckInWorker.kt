@@ -22,7 +22,29 @@ class DailyCheckInWorker(
 
         if (settings.remindOnlyWhenNoTxnLogged && hasTxn) {
             // Already logged today's spending, no need to interrupt the user
-            return Result.success()
+            // Check upcoming Life Events expense due dates within next 3 days (deduplicated per date)
+        try {
+            val cutoff = LocalDate.now().plusDays(3).toString()
+            val dao = app.database.lifeEventDao()
+            val dueExpenses = dao.getAllExpensesForBackup().filter {
+                it.deletedAt == null &&
+                    it.status !in listOf("CANCELLED", "FULLY_PAID", "REFUNDED") &&
+                    !it.dueDate.isNullOrBlank() &&
+                    it.dueDate >= today &&
+                    it.dueDate <= cutoff
+            }
+            for (exp in dueExpenses.take(3)) {
+                NotificationHub.sendLifeEventReminder(
+                    context = applicationContext,
+                    settings = settings,
+                    dedupKey = "le_due_${exp.id}_${exp.dueDate}",
+                    title = "Upcoming Event Payment Due",
+                    privateDetail = "${exp.title} is due on ${exp.dueDate}.",
+                )
+            }
+        } catch (_: Exception) {}
+
+        return Result.success()
         }
 
         NotificationHub.sendDailyCheckIn(applicationContext, settings)
@@ -33,8 +55,30 @@ class DailyCheckInWorker(
                 title = "Daily Money Check-in",
                 message = "Have you recorded today's expenses? Keep your money tracker up to date.",
                 category = "CHECK_IN",
-                actionType = "ADD_EXPENSE",
+                actionType = NotificationHub.ACTION_ADD_EXPENSE,
             )
+        } catch (_: Exception) {}
+
+        // Check upcoming Life Events expense due dates within next 3 days (deduplicated per date)
+        try {
+            val cutoff = LocalDate.now().plusDays(3).toString()
+            val dao = app.database.lifeEventDao()
+            val dueExpenses = dao.getAllExpensesForBackup().filter {
+                it.deletedAt == null &&
+                    it.status !in listOf("CANCELLED", "FULLY_PAID", "REFUNDED") &&
+                    !it.dueDate.isNullOrBlank() &&
+                    it.dueDate >= today &&
+                    it.dueDate <= cutoff
+            }
+            for (exp in dueExpenses.take(3)) {
+                NotificationHub.sendLifeEventReminder(
+                    context = applicationContext,
+                    settings = settings,
+                    dedupKey = "le_due_${exp.id}_${exp.dueDate}",
+                    title = "Upcoming Event Payment Due",
+                    privateDetail = "${exp.title} is due on ${exp.dueDate}.",
+                )
+            }
         } catch (_: Exception) {}
 
         return Result.success()

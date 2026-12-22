@@ -5,7 +5,7 @@ const TIMEOUT_MS = 25_000;
 const MAX_ATTEMPTS = 2; // one retry; never loop
 const MAX_OUTPUT_TOKENS = 1536;
 
-// Per-isolate circuit breaker. Opens after repeated upstream failures and rejects fast for a cool-down.
+// Per-isolate circuit breaker. Opens after repeated upstream 5xx/network failures.
 let consecutiveFailures = 0;
 let openUntil = 0;
 const FAILURE_THRESHOLD = 4;
@@ -17,9 +17,24 @@ export function modelName(): string {
   return model;
 }
 
-/** Strips our own delimiter tokens from untrusted text so data cannot fake a section boundary. */
+/** Strips delimiter tokens, newlines, quotes, control chars, and zero-width characters from untrusted text. */
 export function sanitizeUntrusted(text: string, maxLen = 4000): string {
-  return text.replace(/-{3,}|={3,}|<<<|>>>|SYSTEM INSTRUCTIONS|USER FINANCIAL DATA/gi, " ").slice(0, maxLen);
+  return text
+    .replace(/[\r\n\u0000-\u001F\u007F\u200B-\u200D\uFEFF"'`]/g, " ")
+    .replace(/-{3,}|={3,}|<<<|>>>|SYSTEM INSTRUCTIONS|USER FINANCIAL DATA/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function isSafeHttpUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 export const SYSTEM_RULES = [
@@ -71,6 +86,7 @@ export async function callGemini(
   }
 
   let lastStatus = 0;
+  let clientError = false;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
     const controller = new AbortController();
@@ -89,37 +105,44 @@ export async function callGemini(
         const text = candidate?.content?.parts?.[0]?.text;
         if (typeof text !== "string") throw new HttpError(502, "ai_bad_response");
 
-        // Parse grounding sources if present
+        // Parse grounding sources if present (https/http URLs only)
         const sources: GroundingSource[] = [];
         const chunks = candidate?.groundingMetadata?.groundingChunks || [];
         for (const chunk of chunks) {
-          if (chunk?.web?.uri) {
+          if (isSafeHttpUrl(chunk?.web?.uri)) {
             sources.push({
-              title: chunk.web.title || "Market Source",
-              url: chunk.web.uri,
+              title: sanitizeUntrusted(String(chunk.web.title || "Market Source"), 120) || "Market Source",
+              url: String(chunk.web.uri).trim(),
             });
           }
         }
 
         consecutiveFailures = 0;
         try {
-          // Clean possible markdown codeblock wrapper
-          const cleanText = text.trim().replace(/^```json\s*/i, "").replace(/```$/, "").trim();
+          const cleanText = text
+            .trim()
+            .replace(/^```(?:json)?\s*/i, "")
+            .replace(/```\s*$/, "")
+            .trim();
           const parsed = JSON.parse(cleanText);
           return { data: parsed, sources: sources.length > 0 ? sources : undefined };
         } catch {
           throw new HttpError(502, "ai_bad_response");
         }
       }
-      if (res.status < 500 && res.status !== 429) break; // client error: retrying will not help
+      if (res.status < 500 && res.status !== 429) {
+        clientError = true;
+        break;
+      }
     } catch (e) {
       if (e instanceof HttpError) throw e;
-      // network error or timeout: fall through to retry
     } finally {
       clearTimeout(timer);
     }
   }
-  consecutiveFailures += 1;
-  if (consecutiveFailures >= FAILURE_THRESHOLD) openUntil = Date.now() + COOL_DOWN_MS;
+  if (!clientError) {
+    consecutiveFailures += 1;
+    if (consecutiveFailures >= FAILURE_THRESHOLD) openUntil = Date.now() + COOL_DOWN_MS;
+  }
   throw new HttpError(lastStatus === 429 ? 429 : 502, "ai_upstream_error");
 }

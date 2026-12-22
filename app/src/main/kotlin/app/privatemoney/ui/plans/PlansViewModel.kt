@@ -2,9 +2,11 @@ package app.privatemoney.ui.plans
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.privatemoney.data.AccountRepository
 import app.privatemoney.data.AppSettings
 import app.privatemoney.data.LedgerRepository
 import app.privatemoney.data.PlanningRepository
+import app.privatemoney.data.local.AccountEntity
 import app.privatemoney.data.local.ChitFundEntity
 import app.privatemoney.data.local.DebtEntity
 import app.privatemoney.data.local.GoalEntity
@@ -43,6 +45,7 @@ data class PlansUiState(
     val recurringTxns: List<RecurringTxnEntity> = emptyList(),
     val activeCycle: SalaryCycleEntity? = null,
     val allocationResult: AllocationResult? = null,
+    val accounts: List<AccountEntity> = emptyList(),
 )
 
 data class PlanningData(
@@ -51,12 +54,14 @@ data class PlanningData(
     val chitFunds: List<ChitFundEntity>,
     val recurringTxns: List<RecurringTxnEntity>,
     val cycles: List<SalaryCycleEntity> = emptyList(),
+    val accounts: List<AccountEntity> = emptyList(),
 )
 
 class PlansViewModel(
     private val ledger: LedgerRepository,
     private val settings: AppSettings,
     private val planning: PlanningRepository,
+    private val accountsRepo: AccountRepository? = null,
     private val clock: () -> LocalDate = LocalDate::now,
 ) : ViewModel() {
 
@@ -72,6 +77,11 @@ class PlansViewModel(
         PlanningData(goals, debts, chitFunds, recurringTxns, cycles)
     }
 
+    private val combinedPlanningFlow = combine(
+        planningDataFlow,
+        accountsRepo?.observeActive() ?: kotlinx.coroutines.flow.flowOf(emptyList()),
+    ) { pData, accounts -> pData.copy(accounts = accounts) }
+
     val uiState: StateFlow<PlansUiState> = combine(
         forceRefresh,
         ledger.observeLaneTotals(
@@ -85,7 +95,7 @@ class PlansViewModel(
             toDate = YearMonth.from(clock()).plusMonths(1).atDay(1).toString(),
             currency = settings.currency.code,
         ),
-        planningDataFlow
+        combinedPlanningFlow
     ) { _, rows, actualIncome, pData ->
         val income = settings.basisIncomeMinor
         val split = BudgetSplit(settings.needsPct, settings.wantsPct, settings.savingsPct)
@@ -145,6 +155,7 @@ class PlansViewModel(
             recurringTxns = pData.recurringTxns,
             activeCycle = latestCycle,
             allocationResult = allocResult,
+            accounts = pData.accounts,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlansUiState(0L, 0L, BudgetSplit.DEFAULT, settings.currency, false))
 

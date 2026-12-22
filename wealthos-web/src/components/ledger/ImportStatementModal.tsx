@@ -54,20 +54,37 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
   const [customMapping, setCustomMapping] = useState<Partial<ColumnMapping>>({});
   const [showMandateHelp, setShowMandateHelp] = useState(false);
 
-  // Handle file upload
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle file upload with strict size and binary-file guards
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = evt => {
-      const text = evt.target?.result as string;
+    setError('');
+    if (file.size > 10 * 1024 * 1024) {
+      setError('Statement file exceeds the 10 MB limit. Export a smaller CSV/TSV period.');
+      return;
+    }
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.pdf') || lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.zip')) {
+      setError('Raw PDF/Excel binary files cannot be imported directly. Export your bank statement as CSV or TSV, or paste text below.');
+      return;
+    }
+    try {
+      const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const isPdf = head.length >= 4 && head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46;
+      const isZip = head.length >= 2 && head[0] === 0x50 && head[1] === 0x4b;
+      if (isPdf || isZip) {
+        setError('Binary PDF/ZIP/XLSX content detected. Please export your statement as CSV or TSV text.');
+        return;
+      }
+      setFileName(file.name);
+      const text = await file.text();
       if (text) {
         setStatementText(text);
         analyzeText(text, customMapping);
       }
-    };
-    reader.readAsText(file);
+    } catch {
+      setError('Could not read the selected file.');
+    }
   };
 
   // Analyze text
@@ -149,25 +166,34 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
       for (const row of selectedRows) {
         const txnId = 'txn_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
         const now = Date.now();
+        // Single-account bank CSVs cannot know an internal destination account id safely;
+        // book debits as EXPENSE (or credits as INCOME) with clear note so ledger invariants hold.
+        const effectiveType = row.type === 'TRANSFER'
+          ? (row.creditMinor > row.debitMinor ? 'INCOME' : 'EXPENSE')
+          : row.type;
+        const transferHint = row.type === 'TRANSFER'
+          ? ' [Imported transfer — convert to Transfer in Ledger if moving to another tracked account]'
+          : '';
+        const baseNotes = row.reference ? `Ref: ${row.reference}${transferHint}` : (transferHint ? transferHint.trim() : null);
 
         const journalEntries = [
           {
             txn_id: txnId,
             account_id: selectedAccountId,
             category_id: null,
-            amount_minor: row.type === 'INCOME' ? row.amountMinor : -row.amountMinor,
+            amount_minor: effectiveType === 'INCOME' ? row.amountMinor : -row.amountMinor,
           },
           {
             txn_id: txnId,
             account_id: null,
             category_id: row.suggestedCategoryId || null,
-            amount_minor: row.type === 'INCOME' ? -row.amountMinor : row.amountMinor,
+            amount_minor: effectiveType === 'INCOME' ? -row.amountMinor : row.amountMinor,
           },
         ];
 
         const newTxn: any = {
           id: txnId,
-          type: row.type,
+          type: effectiveType,
           amount_minor: row.amountMinor,
           currency,
           local_date: row.date,
@@ -177,7 +203,7 @@ export function ImportStatementModal({ onClose, onImportComplete }: ImportStatem
           category_id: row.suggestedCategoryId || null,
           merchant: row.merchant || null,
           description: row.description,
-          notes: row.reference ? `Ref: ${row.reference}` : null,
+          notes: baseNotes,
           payment_method: row.paymentRail?.startsWith('UPI') ? 'UPI' : 'NET_BANKING',
           need_want: row.needWant,
           tags: ['statement_import', batchId],

@@ -8,7 +8,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
-/** Thin wrapper over the OS biometric prompt. No custom authentication UI is ever shown. */
+/** Thin wrapper over the OS biometric/device-credential prompt. No custom auth UI. */
 object BiometricAuth {
     private const val AUTHENTICATORS = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
 
@@ -16,6 +16,10 @@ object BiometricAuth {
         BiometricManager.from(context).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
 
     fun prompt(activity: FragmentActivity, title: String, onResult: (Boolean) -> Unit) {
+        if (!isAvailable(activity)) {
+            onResult(false)
+            return
+        }
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onResult(true)
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onResult(false)

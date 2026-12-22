@@ -59,6 +59,9 @@ export function clearRuntimeSupabaseConfig(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     window.localStorage.removeItem(RUNTIME_SUPABASE_CONFIG_KEY);
+    Object.keys(window.localStorage)
+      .filter(k => k.startsWith('sb-') && k.endsWith('-auth-token'))
+      .forEach(k => window.localStorage.removeItem(k));
   } catch {
     // Ignore storage errors
   }
@@ -95,6 +98,7 @@ const DATA_TIMEOUT_MS = 15000;
  */
 export function clearStaleSupabaseSessions(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     const keys = Object.keys(window.localStorage).filter(
       k => k.startsWith('sb-') && k.endsWith('-auth-token')
@@ -170,6 +174,10 @@ export async function resilientFetch(input: RequestInfo | URL, init?: RequestIni
     return response;
   } catch (err: any) {
     if (isRefreshReq) {
+      // Preserve existing session refresh tokens when the device is explicitly offline
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw err;
+      }
       clearStaleSupabaseSessions();
       return createSyntheticRefreshErrorResponse(
         err?.name === 'AbortError'

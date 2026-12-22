@@ -92,25 +92,50 @@ fun CloudBackupSheet(
 
     var restorePreview by remember { mutableStateOf<RestorePreview?>(null) }
     var pendingRestoreBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingUnopenedBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    fun readBoundedStream(uri: Uri): ByteArray {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalArgumentException("Could not read backup file.")
+        return stream.use { input ->
+            val maxBytes = CloudSyncService.MAX_ENVELOPE_SIZE
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalArgumentException("Backup file exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MB).")
+                }
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             isOperating = true
-            statusMessage = "Decrypting and inspecting backup envelope..."
+            statusMessage = "Inspecting backup envelope..."
             scope.launch(Dispatchers.IO) {
                 try {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IllegalArgumentException("Could not read backup file.")
+                    val bytes = readBoundedStream(uri)
+                    pendingUnopenedBytes = bytes
                     val preview = cloudService.previewBackup(bytes, userPin)
                     pendingRestoreBytes = bytes
                     restorePreview = preview
+                    pendingUnopenedBytes = null
                     isOperating = false
                     isError = false
                     statusMessage = null
                 } catch (e: Exception) {
-                    isOperating = false
-                    isError = true
-                    statusMessage = "Restore preview failed: ${e.message}"
+                    withContext(Dispatchers.Main) {
+                        isOperating = false
+                        isError = true
+                        statusMessage = "Enter backup passphrase above and tap 'Decrypt Selected File': ${e.message}"
+                    }
                 }
             }
         }
@@ -174,22 +199,19 @@ fun CloudBackupSheet(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
-                            value = userPin,
-                            onValueChange = { userPin = it },
-                            label = { Text("Custom Vault PIN (Optional, auto-managed)") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                         Button(
                             onClick = {
-                                app.settings.supabaseUrl = customUrl
-                                app.settings.supabaseAnonKey = customAnonKey
-                                showConfig = false
-                                Toast.makeText(context, "Settings updated!", Toast.LENGTH_SHORT).show()
+                                try {
+                                    app.settings.supabaseUrl = customUrl
+                                    app.settings.supabaseAnonKey = customAnonKey
+                                    showConfig = false
+                                    isError = false
+                                    statusMessage = null
+                                    Toast.makeText(context, "Settings updated!", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    isError = true
+                                    statusMessage = e.message ?: "Invalid Supabase URL."
+                                }
                             },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -199,6 +221,19 @@ fun CloudBackupSheet(
                     }
                 }
             }
+
+            // Explicit Passphrase Field (required for portable Web/Android .wosenc compatibility)
+            OutlinedTextField(
+                value = userPin,
+                onValueChange = { userPin = it },
+                label = { Text("Vault Backup Passphrase (min 6 chars)") },
+                placeholder = { Text("Used to encrypt & decrypt .wosenc backups") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             // Backup Health Dashboard Card
             val lastTime = app.settings.lastBackupTimestamp
@@ -222,14 +257,31 @@ fun CloudBackupSheet(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (lastStatus == "SUCCESS") Color(0x3334D399) else if (lastStatus == "FAILED") Color(0x33F87171) else Color(0x22888888))
+                                .background(
+                                    when (lastStatus) {
+                                        "SUCCESS" -> finance.positive.copy(alpha = 0.16f)
+                                        "LOCAL_ONLY" -> finance.warning.copy(alpha = 0.18f)
+                                        "FAILED" -> MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                                        else -> finance.muted.copy(alpha = 0.14f)
+                                    }
+                                )
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                if (lastStatus == "SUCCESS") "UP TO DATE" else if (lastStatus == "FAILED") "ATTENTION NEEDED" else "NO BACKUP",
+                                when (lastStatus) {
+                                    "SUCCESS" -> "UP TO DATE"
+                                    "LOCAL_ONLY" -> "LOCAL VAULT ONLY"
+                                    "FAILED" -> "ATTENTION NEEDED"
+                                    else -> "NO BACKUP"
+                                },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (lastStatus == "SUCCESS") finance.positive else if (lastStatus == "FAILED") MaterialTheme.colorScheme.error else finance.muted,
+                                color = when (lastStatus) {
+                                    "SUCCESS" -> finance.positive
+                                    "LOCAL_ONLY" -> finance.warning
+                                    "FAILED" -> MaterialTheme.colorScheme.error
+                                    else -> finance.muted
+                                },
                             )
                         }
                     }
@@ -326,18 +378,63 @@ fun CloudBackupSheet(
                     Text(statusMessage ?: "Processing...", style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
+                if (pendingUnopenedBytes != null) {
+                    Button(
+                        onClick = {
+                            val bytes = pendingUnopenedBytes ?: return@Button
+                            isOperating = true
+                            scope.launch(Dispatchers.IO) {
+                                try {
+                                    val preview = cloudService.previewBackup(bytes, userPin)
+                                    withContext(Dispatchers.Main) {
+                                        pendingRestoreBytes = bytes
+                                        restorePreview = preview
+                                        pendingUnopenedBytes = null
+                                        isOperating = false
+                                        isError = false
+                                        statusMessage = null
+                                    }
+                                } catch (e: Exception) {
+                                    withContext(Dispatchers.Main) {
+                                        isOperating = false
+                                        isError = true
+                                        statusMessage = "Decryption failed: ${e.message}"
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Decrypt Selected Backup File", fontWeight = FontWeight.Bold)
+                    }
+                }
+
                 Button(
                     onClick = {
+                        if (userPin.trim().length < 6) {
+                            isError = true
+                            statusMessage = "Enter a backup passphrase (minimum 6 characters) so this backup can be restored on any device."
+                            return@Button
+                        }
                         isOperating = true
-                        statusMessage = "Securing and creating automatic backup..."
+                        statusMessage = "Encrypting and uploading backup..."
                         scope.launch(Dispatchers.IO) {
                             try {
-                                cloudService.backupToCloud(userPin)
+                                val meta = cloudService.backupToCloud(userPin)
                                 withContext(Dispatchers.Main) {
                                     isOperating = false
-                                    isError = false
-                                    statusMessage = "Automatic backup completed and secured!"
-                                    Toast.makeText(context, "Automatic backup completed successfully!", Toast.LENGTH_SHORT).show()
+                                    val st = app.settings.lastBackupStatus
+                                    if (st == "SUCCESS") {
+                                        isError = false
+                                        statusMessage = "Cloud backup completed and encrypted!"
+                                        Toast.makeText(context, "Cloud backup completed!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        isError = true
+                                        statusMessage = app.settings.lastBackupError ?: "Saved locally (${meta.txnCount} txns); cloud upload did not complete."
+                                    }
                                 }
                             } catch (e: Exception) {
                                 withContext(Dispatchers.Main) {
@@ -353,7 +450,7 @@ fun CloudBackupSheet(
                 ) {
                     Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("⚡ 1-Tap Automatic Backup", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Encrypted Cloud Backup", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -371,11 +468,20 @@ fun CloudBackupSheet(
 
                     OutlinedButton(
                         onClick = {
+                            if (userPin.trim().length < 6) {
+                                isError = true
+                                statusMessage = "Enter an encryption passphrase (min 6 chars) before exporting."
+                                return@OutlinedButton
+                            }
                             isOperating = true
                             scope.launch(Dispatchers.IO) {
                                 try {
                                     val envelope = cloudService.createBackupEnvelope(userPin)
-                                    val file = File(context.cacheDir, "wealthos_backup_${System.currentTimeMillis()}.wosenc")
+                                    val exportDir = File(context.cacheDir, "exports").apply {
+                                        mkdirs()
+                                        listFiles()?.forEach { it.delete() }
+                                    }
+                                    val file = File(exportDir, "wealthos_backup_${System.currentTimeMillis()}.wosenc")
                                     file.writeBytes(envelope)
                                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -385,6 +491,7 @@ fun CloudBackupSheet(
                                     }
                                     withContext(Dispatchers.Main) {
                                         isOperating = false
+                                        isError = false
                                         context.startActivity(Intent.createChooser(shareIntent, "Save or Export WealthOS Encrypted Backup"))
                                     }
                                 } catch (e: Exception) {

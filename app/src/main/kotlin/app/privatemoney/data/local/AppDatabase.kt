@@ -96,6 +96,9 @@ interface LedgerDao {
     @Query("SELECT * FROM txn WHERE id = :id AND deletedAt IS NULL")
     suspend fun getTxn(id: String): TxnEntity?
 
+    @Query("SELECT * FROM txn WHERE id = :id LIMIT 1")
+    suspend fun getTxnIncludingDeleted(id: String): TxnEntity?
+
     @Query("SELECT * FROM journal_entry WHERE txnId = :txnId")
     suspend fun getEntriesForTxn(txnId: String): List<JournalEntryEntity>
 
@@ -210,6 +213,9 @@ interface LedgerDao {
 
     @Query("SELECT * FROM txn WHERE deletedAt IS NULL")
     suspend fun getAllForBackup(): List<TxnEntity>
+
+    @Query("SELECT * FROM txn")
+    suspend fun getAllIncludingDeletedForBackup(): List<TxnEntity>
 
     @Query("SELECT j.* FROM journal_entry j JOIN txn t ON t.id = j.txnId WHERE t.deletedAt IS NULL")
     suspend fun getAllEntriesForBackup(): List<JournalEntryEntity>
@@ -362,13 +368,18 @@ interface SalaryCycleDao {
         AccountEntity::class, CategoryEntity::class, TxnEntity::class, JournalEntryEntity::class,
         GoalEntity::class, DebtEntity::class, ChitFundEntity::class, RecurringTxnEntity::class,
         AppNotificationEntity::class, SalaryCycleEntity::class,
+        LifeEventEntity::class, LifeEventDateEntity::class, LifeEventCategoryEntity::class,
+        LifeEventCategoryBudgetEntity::class, LifeEventVendorEntity::class, LifeEventExpenseEntity::class,
+        LifeEventPaymentEntity::class, LifeEventContributionEntity::class, LifeEventSavingsAllocationEntity::class,
+        LifeEventFundingScenarioEntity::class, LifeEventLoanOfferEntity::class, LifeEventAttachmentEntity::class,
     ],
-    version = 5,
+    version = 6,
     autoMigrations = [
         androidx.room.AutoMigration(from = 1, to = 2),
         androidx.room.AutoMigration(from = 2, to = 3),
         androidx.room.AutoMigration(from = 3, to = 4),
         androidx.room.AutoMigration(from = 4, to = 5),
+        androidx.room.AutoMigration(from = 5, to = 6),
     ],
     exportSchema = true,
 )
@@ -382,6 +393,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recurringTxnDao(): RecurringTxnDao
     abstract fun notificationDao(): NotificationDao
     abstract fun salaryCycleDao(): SalaryCycleDao
+    abstract fun lifeEventDao(): LifeEventDao
 }
 
 

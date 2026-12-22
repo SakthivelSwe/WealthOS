@@ -23,7 +23,7 @@ class ImportSecurityTest {
 
     @Test
     fun exportEscapesFormulaTriggers() {
-        for (v in listOf("=SUM(A1)", "+1", "-1", "@cmd", "\tx", "\rx")) {
+        for (v in listOf("=SUM(A1)", "+1", "-1", "@cmd", "\tx", "\rx", " =SUM(A1)", "  +cmd", "\n=HYPERLINK()")) {
             assertEquals('\'', CsvFormat.escapeText(v).trimStart('"')[0], "value: $v")
         }
         assertEquals("plain", CsvFormat.escapeText("plain"))

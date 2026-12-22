@@ -152,9 +152,9 @@ fun ImportScreen(
             if (state.previewRows.isEmpty()) {
                 SectionLabel("SUPPORTED STATEMENT FORMATS")
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FormatBadge("CSV", Icons.Default.Description, Modifier.weight(1f))
-                    FormatBadge("Excel (XLSX)", Icons.Default.TableChart, Modifier.weight(1f))
-                    FormatBadge("Bank PDF", Icons.Default.PictureAsPdf, Modifier.weight(1f))
+                    FormatBadge("Bank CSV", Icons.Default.Description, Modifier.weight(1f))
+                    FormatBadge("Tab TSV", Icons.Default.TableChart, Modifier.weight(1f))
+                    FormatBadge("Plain Text", Icons.Default.Description, Modifier.weight(1f))
                 }
 
                 GlassCard(
@@ -185,7 +185,7 @@ fun ImportScreen(
                         }
 
                         Text("Tap to Select Statement", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Select .csv or bank statement from your device", style = MaterialTheme.typography.bodySmall, color = finance.muted)
+                        Text("Select a .csv or .tsv bank statement (PDF/XLSX binaries are not supported)", style = MaterialTheme.typography.bodySmall, color = finance.muted)
 
                         if (state.isAnalyzing) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp))

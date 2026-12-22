@@ -340,7 +340,8 @@ export function parseMoney(text: string, currencyCode: string = 'INR'): number {
     s.endsWith('Dr') || s.endsWith('DR') || s.endsWith('dr') ||
     s.startsWith('-');
 
-  const clean = s.replace(/[^0-9.]/g, '');
+  const withoutPrefixes = s.replace(/[A-Za-z]+\.?/g, '');
+  const clean = withoutPrefixes.replace(/[^0-9.]/g, '');
   if (!clean) return 0;
 
   const parts = clean.split('.');
@@ -550,5 +551,251 @@ export function sanitizeCategories<T extends { id: string; name: string; kind?: 
   }
 
   return result;
+}
+
+// ============================================================
+// Life Events & Marriage Financial Planner Types (DB snake_case)
+// ============================================================
+
+export type DbLifeEventType =
+  | 'MARRIAGE'
+  | 'HOME_PURCHASE'
+  | 'VEHICLE_PURCHASE'
+  | 'EDUCATION'
+  | 'EMERGENCY_FUND'
+  | 'FAMILY_FUNCTION'
+  | 'TRAVEL'
+  | 'OTHER';
+
+export type DbLifeEventStatus = 'ACTIVE' | 'ARCHIVED' | 'COMPLETED';
+
+export type DbEventCategoryGroup =
+  | 'VENUE'
+  | 'FOOD'
+  | 'CLOTHING'
+  | 'PHOTOGRAPHY'
+  | 'DECORATION'
+  | 'TRAVEL'
+  | 'CEREMONY'
+  | 'OTHER';
+
+export type DbEventExpenseStatus =
+  | 'PLANNED'
+  | 'QUOTED'
+  | 'ADVANCE_PAID'
+  | 'PARTIALLY_PAID'
+  | 'FULLY_PAID'
+  | 'CANCELLED'
+  | 'REFUNDED';
+
+export type DbEventPaymentKind = 'ADVANCE' | 'INSTALLMENT' | 'FINAL' | 'REFUND';
+
+export type DbContributionStatus = 'EXPECTED' | 'PARTIAL' | 'RECEIVED' | 'WAIVED';
+
+export interface LifeEvent {
+  id: string;
+  user_id: string;
+  event_type: DbLifeEventType;
+  name: string;
+  primary_date: string | null;
+  city: string | null;
+  venue: string | null;
+  currency: string;
+  estimated_budget_minor: number;
+  personal_savings_minor: number;
+  monthly_saving_capacity_minor: number;
+  family_contribution_expectation_minor: number;
+  additional_funding_req_minor: number;
+  notes: string | null;
+  status: DbLifeEventStatus;
+  linked_account_id: string | null;
+  linked_goal_id: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventDate {
+  id: string;
+  user_id: string;
+  event_id: string;
+  label: string;
+  event_date: string;
+  notes: string | null;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventCategory {
+  id: string;
+  user_id: string;
+  group_code: DbEventCategoryGroup;
+  name: string;
+  is_custom: boolean;
+  sort_order: number;
+  archived: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface LifeEventCategoryBudget {
+  id: string;
+  user_id: string;
+  event_id: string;
+  category_id: string;
+  allocated_minor: number;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface LifeEventVendor {
+  id: string;
+  user_id: string;
+  event_id: string;
+  name: string;
+  category_id: string | null;
+  contact_number: string | null;
+  location: string | null;
+  quoted_minor: number;
+  agreed_minor: number;
+  due_date: string | null;
+  agreement_notes: string | null;
+  rating: number | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventExpense {
+  id: string;
+  user_id: string;
+  event_id: string;
+  category_id: string;
+  vendor_id: string | null;
+  title: string;
+  estimated_minor: number;
+  agreed_minor: number;
+  status: DbEventExpenseStatus;
+  expense_date: string | null;
+  due_date: string | null;
+  payment_method: string | null;
+  payment_account_id: string | null;
+  invoice_number: string | null;
+  notes: string | null;
+  is_actual: boolean;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventPayment {
+  id: string;
+  user_id: string;
+  event_id: string;
+  expense_id: string;
+  txn_id: string | null;
+  payment_kind: DbEventPaymentKind;
+  amount_minor: number;
+  payment_date: string;
+  payment_method: string | null;
+  account_id: string | null;
+  reference_note: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventContribution {
+  id: string;
+  user_id: string;
+  event_id: string;
+  contributor_name: string;
+  relationship_label: string | null;
+  expected_minor: number;
+  received_minor: number;
+  contribution_date: string | null;
+  method: string | null;
+  account_id: string | null;
+  txn_id: string | null;
+  status: DbContributionStatus;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventSavingsAllocation {
+  id: string;
+  user_id: string;
+  event_id: string;
+  month: string;
+  planned_minor: number;
+  actual_saved_minor: number;
+  from_account_id: string | null;
+  to_account_id: string | null;
+  goal_id: string | null;
+  txn_id: string | null;
+  allocation_date: string | null;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventFundingScenario {
+  id: string;
+  user_id: string;
+  event_id: string;
+  name: string;
+  personal_savings_minor: number;
+  monthly_savings_minor: number;
+  saving_months: number;
+  confirmed_contributions_minor: number;
+  eligible_cash_minor: number;
+  loan_principal_minor: number;
+  other_funding_minor: number;
+  other_funding_label: string | null;
+  notes: string | null;
+  is_selected: boolean;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventLoanOffer {
+  id: string;
+  user_id: string;
+  event_id: string;
+  lender_label: string;
+  principal_minor: number;
+  annual_rate_bps: number;
+  tenure_months: number;
+  processing_fee_minor: number;
+  gst_on_fee_bps: number;
+  additional_charges_minor: number;
+  repayment_method: 'REDUCING_BALANCE' | 'ZERO_INTEREST';
+  first_payment_date: string | null;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export interface LifeEventAttachment {
+  id: string;
+  user_id: string;
+  event_id: string;
+  expense_id: string | null;
+  vendor_id: string | null;
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  storage_path: string | null;
+  local_uri: string | null;
+  created_at: number;
+  deleted_at: number | null;
 }
 

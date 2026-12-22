@@ -161,17 +161,20 @@ class GeminiAIService {
         if (query.isBlank()) return@withContext null
 
         val keywordCategoryMap = mapOf(
-            "grocery" to listOf("supermarket", "mart", "grocery", "blinkit", "zepto", "instamart", "bigbasket"),
-            "dining" to listOf("swiggy", "zomato", "restaurant", "cafe", "coffee", "starbucks", "mcdonalds", "pizza"),
-            "utilities" to listOf("electric", "water", "gas", "broadband", "wifi", "bill", "recharge", "airtel", "jio"),
+            "grocer" to listOf("supermarket", "mart", "grocery", "groceries", "blinkit", "zepto", "instamart", "bigbasket", "dmart"),
+            "food" to listOf("swiggy", "zomato", "restaurant", "cafe", "coffee", "starbucks", "mcdonalds", "pizza", "dining", "bakery", "chai", "tea"),
+            "bill" to listOf("electric", "water", "gas", "broadband", "wifi", "bill", "recharge", "airtel", "jio", "utilities", "rent"),
             "transport" to listOf("uber", "ola", "metro", "fuel", "petrol", "diesel", "parking", "toll"),
-            "shopping" to listOf("amazon", "flipkart", "myntra", "zara", "clothing", "retail"),
-            "investment" to listOf("zerodha", "groww", "sip", "mutual fund", "etf", "sebi", "demat"),
+            "shop" to listOf("amazon", "flipkart", "myntra", "zara", "clothing", "retail", "shopping"),
+            "invest" to listOf("zerodha", "groww", "sip", "mutual fund", "etf", "sebi", "demat"),
         )
 
         for ((catKeyword, terms) in keywordCategoryMap) {
             if (terms.any { query.contains(it) }) {
-                val match = defaultCategories.find { it.second.lowercase().contains(catKeyword) }
+                val match = defaultCategories.find {
+                    it.second.contains(catKeyword, ignoreCase = true) ||
+                        it.first.contains(catKeyword, ignoreCase = true)
+                }
                 if (match != null) return@withContext match.first
             }
         }
@@ -190,35 +193,39 @@ class GeminiAIService {
         topCategorySpend: Long,
         totalMonthlyExpense: Long,
         basisIncome: Long,
+        minorUnit: Int = 2,
     ): String = withContext(Dispatchers.IO) {
-        val weeklySpendMajor = weeklySpend / 100.0
-        val lastWeekSpendMajor = lastWeekSpend / 100.0
-        val topCategorySpendMajor = topCategorySpend / 100.0
+        var div = 1.0
+        repeat(minorUnit) { div *= 10.0 }
+        val weeklySpendMajor = weeklySpend / div
+        val topCategorySpendMajor = topCategorySpend / div
 
         val paceDiagnosis = when {
             lastWeekSpend > 0 && weeklySpend > lastWeekSpend -> {
-                val percentIncrease = (((weeklySpend - lastWeekSpend).toDouble() / lastWeekSpend) * 100).toInt()
-                val dailyCeiling = maxOf(50.0, weeklySpendMajor / 7 * 0.85)
-                "• **Pacing Alert**: Outflows increased by **$percentIncrease%** over last week, driven primarily by **$topCategory** ($currencySymbol${String.format(java.util.Locale.US, "%.2f", topCategorySpendMajor)}). Recommended discretionary ceiling: **$currencySymbol${String.format(java.util.Locale.US, "%.2f", dailyCeiling)}/day**."
+                val percentIncrease = app.privatemoney.domain.model.Money.calculatePercentage(weeklySpend - lastWeekSpend, lastWeekSpend)
+                val dailyCeiling = maxOf(50L, app.privatemoney.domain.model.Money.roundHalfUp(weeklySpend * 85L, 700L))
+                val dailyMajor = dailyCeiling / div
+                "• **Pacing Alert (Local Rule Heuristic)**: Outflows increased by **$percentIncrease%** over last week, driven primarily by **$topCategory** ($currencySymbol${String.format(java.util.Locale.US, "%.2f", topCategorySpendMajor)}). Recommended discretionary ceiling: **$currencySymbol${String.format(java.util.Locale.US, "%.2f", dailyMajor)}/day**."
             }
             lastWeekSpend > 0 && weeklySpend < lastWeekSpend -> {
-                val percentDecrease = (((lastWeekSpend - weeklySpend).toDouble() / lastWeekSpend) * 100).toInt()
-                "• **Pacing Health**: Excellent discipline—weekly spending dropped **$percentDecrease%** versus last week. Your primary category was **$topCategory** ($currencySymbol${String.format(java.util.Locale.US, "%.2f", topCategorySpendMajor)})."
+                val percentDecrease = app.privatemoney.domain.model.Money.calculatePercentage(lastWeekSpend - weeklySpend, lastWeekSpend)
+                "• **Pacing Health (Local Rule Heuristic)**: Weekly spending dropped **$percentDecrease%** versus last week. Primary category: **$topCategory** ($currencySymbol${String.format(java.util.Locale.US, "%.2f", topCategorySpendMajor)})."
             }
             else -> {
-                "• **Pacing Diagnostic**: Weekly outflow is currently **$currencySymbol${String.format(java.util.Locale.US, "%.2f", weeklySpendMajor)}**, led by **$topCategory**. Keep discretionary purchases bounded to preserve peaceful cash reserves."
+                "• **Pacing Diagnostic (Local Rule Heuristic)**: Weekly outflow is currently **$currencySymbol${String.format(java.util.Locale.US, "%.2f", weeklySpendMajor)}**, led by **$topCategory**. Keep discretionary purchases bounded."
             }
         }
 
+        val expensePctOfIncome = if (basisIncome > 0L) app.privatemoney.domain.model.Money.calculatePercentage(totalMonthlyExpense, basisIncome) else 0
         val wisdomRule = when {
-            basisIncome > 0 && totalMonthlyExpense > (basisIncome * 0.70) -> {
-                "• **The Richest Man in Babylon**: *\"A part of all you earn is yours to keep.\"* Your monthly outflow is pacing high against income basis. Ensure at least 10% is prioritized to savings before other obligations."
+            basisIncome > 0 && expensePctOfIncome > 70 -> {
+                "• **The Richest Man in Babylon**: *\"A part of all you earn is yours to keep.\"* Monthly outflow is $expensePctOfIncome% of income basis. Prioritize savings first before other obligations."
             }
-            topCategory.contains("Dining", ignoreCase = true) || topCategory.contains("Shopping", ignoreCase = true) -> {
-                "• **The Psychology of Money**: *\"Spending money to show people how much money you have is the fastest way to have less money.\"* Pause 24 hours on discretionary wants to protect compounding freedom."
+            topCategory.contains("Food", ignoreCase = true) || topCategory.contains("Shop", ignoreCase = true) -> {
+                "• **The Psychology of Money**: *\"Spending money to show people how much money you have is the fastest way to have less money.\"* Pause 24 hours on discretionary wants."
             }
             else -> {
-                "• **I Will Teach You to Be Rich**: *\"Spend extravagantly on the things you love, and cut costs mercilessly on the things you don't.\"* Direct conscious spending where it brings lasting value."
+                "• **Conscious Spending Principle**: Direct spending intentionally toward essentials and compounding savings."
             }
         }
 
@@ -226,7 +233,8 @@ class GeminiAIService {
     }
 
     fun getFallbackAdvice(currencySymbol: String, weeklySpend: Long, topCategory: String): String {
-        return "• **Pacing Diagnostic**: Your primary outflow this cycle is **$topCategory**. Keep daily discretionary spending controlled to preserve monthly peace of mind.\n• **The Psychology of Money**: \"Spending money to show people how much money you have is the fastest way to have less money.\" Pay yourself first before lifestyle inflation."
+        val weeklyStr = if (weeklySpend > 0L) "$currencySymbol${String.format(java.util.Locale.US, "%.2f", weeklySpend / 100.0)}" else "${currencySymbol}0.00"
+        return "• **Offline Diagnostic**: Current 7-day outflow is $weeklyStr, led by **$topCategory**. Keep daily discretionary spending bounded.\n• **Educational Notice**: Not personalized financial advice."
     }
 }
 

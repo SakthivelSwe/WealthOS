@@ -8,6 +8,7 @@ import app.privatemoney.data.AccountRepository
 import app.privatemoney.data.AppSettings
 import app.privatemoney.data.CategoryRepository
 import app.privatemoney.data.LedgerRepository
+import app.privatemoney.data.LifeEventRepository
 import app.privatemoney.data.NotificationRepository
 import app.privatemoney.data.PlanningRepository
 import app.privatemoney.data.local.AppDatabase
@@ -35,6 +36,7 @@ class App : Application(), androidx.work.Configuration.Provider {
     val accounts: AccountRepository by lazy { AccountRepository(database) }
     val categories: CategoryRepository by lazy { CategoryRepository(database) }
     val planning: PlanningRepository by lazy { PlanningRepository(database) }
+    val lifeEvents: LifeEventRepository by lazy { LifeEventRepository(database) }
     val notifications: NotificationRepository by lazy { NotificationRepository(database) }
     val authService: app.privatemoney.cloud.SupabaseAuthService by lazy { app.privatemoney.cloud.SupabaseAuthService(this, settings) }
     val syncEngine: app.privatemoney.cloud.SupabaseSyncService by lazy { app.privatemoney.cloud.SupabaseSyncService(this, database, settings) }

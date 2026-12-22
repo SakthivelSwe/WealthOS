@@ -1,5 +1,7 @@
 package app.privatemoney.ui
 
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -28,9 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Home
@@ -101,6 +103,8 @@ import app.privatemoney.ui.home.HomeViewModel
 import app.privatemoney.ui.imports.ImportScreen
 import app.privatemoney.ui.insights.InsightsRoute
 import app.privatemoney.ui.insights.InsightsViewModel
+import app.privatemoney.ui.lifeevents.LifeEventsRoute
+import app.privatemoney.ui.lifeevents.LifeEventsViewModel
 import app.privatemoney.ui.ledger.LedgerRoute
 import app.privatemoney.ui.ledger.LedgerViewModel
 import app.privatemoney.ui.onboarding.OnboardingScreen
@@ -128,9 +132,10 @@ fun appViewModelFactory(app: App): ViewModelProvider.Factory = viewModelFactory 
     initializer { LedgerViewModel(app.ledger, app.categories) }
     initializer { AddViewModel(app.ledger, app.accounts, app.categories, app.settings) }
     initializer { OnboardingViewModel(app.accounts, app.categories, app.settings, app.lock) }
-    initializer { PlansViewModel(app.ledger, app.settings, app.planning) }
+    initializer { PlansViewModel(app.ledger, app.settings, app.planning, app.accounts) }
     initializer { AccountsViewModel(app.accounts) }
     initializer { InsightsViewModel(app.ledger, app.categories, app.planning, app.settings) }
+    initializer { LifeEventsViewModel(app.lifeEvents, app.accounts, app.planning, app.settings) }
     initializer { ImportViewModel(app) }
 }
 
@@ -150,6 +155,8 @@ fun PmosRoot(
     onSecureFlagChange: () -> Unit = {},
     initialAction: String? = null,
     onActionConsumed: () -> Unit = {},
+    onRequireReauth: (String, (Boolean) -> Unit) -> Unit = { _, cb -> cb(true) },
+    onOnboardingCompleted: () -> Unit = {},
 ) {
     val factory = remember(app) { appViewModelFactory(app) }
     var onboarded by remember { mutableStateOf(app.settings.onboarded) }
@@ -161,8 +168,21 @@ fun PmosRoot(
     PmosTheme(mode = currentThemeMode, isMasked = isMasked) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when {
-                locked -> ModernLockScreen(onUnlock)
-                !onboarded -> OnboardingScreen(app = app, viewModel = viewModel(factory = factory), onDone = { onboarded = true })
+                locked -> ModernLockScreen(
+                    onUnlock = onUnlock,
+                    onRecoverWithoutBiometric = {
+                        app.settings.lockEnabled = false
+                        app.lock.refresh()
+                    },
+                )
+                !onboarded -> OnboardingScreen(
+                    app = app,
+                    viewModel = viewModel(factory = factory),
+                    onDone = {
+                        onboarded = true
+                        onOnboardingCompleted()
+                    },
+                )
                 else -> MainShell(
                     app = app,
                     factory = factory,
@@ -179,6 +199,7 @@ fun PmosRoot(
                     onSecureFlagChange = onSecureFlagChange,
                     initialAction = initialAction,
                     onActionConsumed = onActionConsumed,
+                    onRequireReauth = onRequireReauth,
                 )
             }
         }
@@ -186,8 +207,15 @@ fun PmosRoot(
 }
 
 @Composable
-private fun ModernLockScreen(onUnlock: () -> Unit) {
+private fun ModernLockScreen(
+    onUnlock: () -> Unit,
+    onRecoverWithoutBiometric: () -> Unit,
+) {
+    val context = LocalContext.current
     val finance = LocalFinanceColors.current
+    val biometricAvailable = remember { BiometricAuth.isAvailable(context) }
+    var confirmRecover by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -226,17 +254,59 @@ private fun ModernLockScreen(onUnlock: () -> Unit) {
 
         Spacer(Modifier.height(36.dp))
 
-        Button(
-            onClick = onUnlock,
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            modifier = Modifier
-                .fillMaxWidth(0.7f)
-                .height(52.dp),
-        ) {
-            Icon(Icons.Default.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.unlock), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+        if (biometricAvailable) {
+            Button(
+                onClick = onUnlock,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth(0.7f)
+                    .height(52.dp),
+            ) {
+                Icon(Icons.Default.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.unlock), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+            }
+        } else {
+            GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = finance.warning) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Device Screen Lock Removed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = finance.warning)
+                    Text(
+                        "Android biometrics/PIN were turned off in system settings. Re-enable a device screen lock to unlock with biometrics, or disable App Lock to regain access.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = finance.muted,
+                    )
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Open Device Security Settings")
+                    }
+                    if (!confirmRecover) {
+                        OutlinedButton(
+                            onClick = { confirmRecover = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Disable App Lock & Continue")
+                        }
+                    } else {
+                        Button(
+                            onClick = onRecoverWithoutBiometric,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Confirm Unlock Without App Lock")
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -252,11 +322,14 @@ private fun MainShell(
     onSecureFlagChange: () -> Unit = {},
     initialAction: String? = null,
     onActionConsumed: () -> Unit = {},
+    onRequireReauth: (String, (Boolean) -> Unit) -> Unit = { _, cb -> cb(true) },
+    onOnboardingCompleted: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var addInitialDate by rememberSaveable { mutableStateOf<String?>(null) }
     var managingAccounts by rememberSaveable { mutableStateOf(false) }
+    var viewingLifeEvents by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
     var showBackupSheet by rememberSaveable { mutableStateOf(false) }
     var showLoginSheet by rememberSaveable { mutableStateOf(false) }
@@ -277,6 +350,10 @@ private fun MainShell(
                 tab = Tab.PLANS
                 onActionConsumed()
             }
+            NotificationHub.ACTION_VIEW_LIFE_EVENTS -> {
+                viewingLifeEvents = true
+                onActionConsumed()
+            }
             NotificationHub.ACTION_VIEW_BACKUP -> {
                 showBackupSheet = true
                 onActionConsumed()
@@ -285,11 +362,12 @@ private fun MainShell(
         }
     }
 
-    BackHandler(enabled = adding || managingAccounts || importing) {
+    BackHandler(enabled = adding || managingAccounts || importing || viewingLifeEvents) {
         adding = false
         addInitialDate = null
         managingAccounts = false
         importing = false
+        viewingLifeEvents = false
     }
 
     if (adding) {
@@ -315,6 +393,14 @@ private fun MainShell(
             viewModel = viewModel(factory = factory),
             currency = app.settings.currency,
             onBack = { importing = false },
+        )
+        return
+    }
+
+    if (viewingLifeEvents) {
+        LifeEventsRoute(
+            viewModel = viewModel(factory = factory),
+            onClose = { viewingLifeEvents = false },
         )
         return
     }
@@ -357,12 +443,14 @@ private fun MainShell(
                     isMasked = isMasked,
                     onToggleMask = onToggleMask,
                     onManageAccounts = { managingAccounts = true },
+                    onOpenLifeEvents = { viewingLifeEvents = true },
                     onImport = { importing = true },
                     onOpenBackup = { showBackupSheet = true },
                     onOpenLogin = { showLoginSheet = true },
                     onOpenNotifications = { showNotificationCenter = true },
                     onOpenCatchUp = { showCatchUpSheet = true },
                     onSecureFlagChange = onSecureFlagChange,
+                    onRequireReauth = onRequireReauth,
                 )
             }
         }
@@ -495,12 +583,14 @@ private fun MoreHubScreen(
     isMasked: Boolean,
     onToggleMask: () -> Unit,
     onManageAccounts: () -> Unit,
+    onOpenLifeEvents: () -> Unit,
     onImport: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenLogin: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenCatchUp: () -> Unit,
     onSecureFlagChange: () -> Unit = {},
+    onRequireReauth: (String, (Boolean) -> Unit) -> Unit = { _, cb -> cb(true) },
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -651,6 +741,15 @@ private fun MoreHubScreen(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SettingsActionRow(
+                    icon = Icons.Default.EventRepeat,
+                    title = "Marriage & Life Events Planner",
+                    subtitle = "Budgets, vendor commitments, contributions, savings gap & loan simulator",
+                    onClick = onOpenLifeEvents,
+                )
+
+                Hairline()
+
+                SettingsActionRow(
                     icon = Icons.Default.Wallet,
                     title = "Manage Accounts & Wallets",
                     subtitle = "Configure bank accounts, credit cards, cash, and UPI",
@@ -662,7 +761,7 @@ private fun MoreHubScreen(
                 SettingsActionRow(
                     icon = Icons.Default.UploadFile,
                     title = "Import Bank Statement",
-                    subtitle = "Import CSV, XLSX, or PDF bank statements safely",
+                    subtitle = "Import CSV or TSV bank statements safely",
                     onClick = onImport,
                 )
 
@@ -699,23 +798,33 @@ private fun MoreHubScreen(
         SectionLabel("SECURITY & VAULT LOCK")
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Screenshot Protection Toggle
+                // Screenshot Protection Toggle (defaults ON for Recent-Apps & screenshot privacy)
                 var blockScreenshots by remember { mutableStateOf(app.settings.blockScreenshots) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Block Screenshots", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (blockScreenshots) "Screenshots & screen recording are blocked" else "Screenshots allowed across all screens",
+                            if (blockScreenshots) "Screenshots, screen recording & app-switcher previews are blocked" else "Warning: screen captures and Recent-Apps previews are exposed",
                             style = MaterialTheme.typography.bodySmall,
-                            color = finance.muted,
+                            color = if (blockScreenshots) finance.muted else finance.warning,
                         )
                     }
                     Switch(
                         checked = blockScreenshots,
-                        onCheckedChange = {
-                            blockScreenshots = it
-                            app.settings.blockScreenshots = it
-                            onSecureFlagChange()
+                        onCheckedChange = { wantBlock ->
+                            if (!wantBlock) {
+                                onRequireReauth("Verify identity to allow screenshots") { verified ->
+                                    if (verified) {
+                                        blockScreenshots = false
+                                        app.settings.blockScreenshots = false
+                                        onSecureFlagChange()
+                                    }
+                                }
+                            } else {
+                                blockScreenshots = true
+                                app.settings.blockScreenshots = true
+                                onSecureFlagChange()
+                            }
                         },
                     )
                 }
@@ -734,10 +843,20 @@ private fun MoreHubScreen(
                     Switch(
                         checked = lockEnabled && available,
                         enabled = available,
-                        onCheckedChange = {
-                            lockEnabled = it
-                            app.settings.lockEnabled = it
-                            app.lock.refresh()
+                        onCheckedChange = { wantLock ->
+                            if (!wantLock) {
+                                onRequireReauth("Verify identity to disable App Lock") { verified ->
+                                    if (verified) {
+                                        lockEnabled = false
+                                        app.settings.lockEnabled = false
+                                        app.lock.refresh()
+                                    }
+                                }
+                            } else {
+                                lockEnabled = true
+                                app.settings.lockEnabled = true
+                                app.lock.refresh()
+                            }
                         },
                     )
                 }
@@ -770,13 +889,71 @@ private fun MoreHubScreen(
             }
         }
 
+        // Danger Zone: Account & Local Vault Deletion
+        var confirmDeleteAccount by remember { mutableStateOf(false) }
+        var deletingVault by remember { mutableStateOf(false) }
+        SectionLabel("DATA & ACCOUNT DESTRUCTION")
+        GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Delete Account & Erase Device Vault", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                Text(
+                    "Permanently deletes your cloud account (when signed in), encrypted storage backups, local SQLCipher database, and Keystore keys.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = finance.muted,
+                )
+                if (!confirmDeleteAccount) {
+                    OutlinedButton(
+                        onClick = { confirmDeleteAccount = true },
+                        enabled = !deletingVault,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text("Delete All Data & Account")
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { confirmDeleteAccount = false }, enabled = !deletingVault) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                onRequireReauth("Verify identity to permanently delete vault") { verified ->
+                                    if (verified) {
+                                        deletingVault = true
+                                        coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            val res = app.authService.deleteCloudAndLocalAccount(app.database, app.keyProvider)
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                deletingVault = false
+                                                confirmDeleteAccount = false
+                                                if (res.isSuccess) {
+                                                    app.lock.refresh()
+                                                    Toast.makeText(context, "Cloud account & local vault deleted. Restarting...", Toast.LENGTH_LONG).show()
+                                                } else {
+                                                    Toast.makeText(context, "Delete failed: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !deletingVault,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(if (deletingVault) "Deleting..." else "Confirm Permanent Delete")
+                        }
+                    }
+                }
+            }
+        }
+
         // About WealthOS
         SectionLabel("ABOUT WEALTHOS")
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("WealthOS v0.2.1 Prime", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Encrypted with SQLCipher AES-256 and wrapped with Android Keystore. Screenshot capture is permitted by default across all screens for your records.",
+                    "Encrypted with SQLCipher AES-256 and keys wrapped with Android Keystore. Screenshot & app-switcher preview blocking (FLAG_SECURE) is enabled by default.",
                     style = MaterialTheme.typography.bodySmall,
                     color = finance.muted,
                     lineHeight = 18.sp,
@@ -819,6 +996,6 @@ private fun SettingsActionRow(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = finance.muted)
         }
 
-        Icon(Icons.Default.ArrowForward, contentDescription = null, tint = finance.muted, modifier = Modifier.size(16.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = finance.muted, modifier = Modifier.size(16.dp))
     }
 }

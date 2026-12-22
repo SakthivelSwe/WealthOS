@@ -134,8 +134,25 @@ fun AccountsRoute(viewModel: AccountsViewModel, currency: Currency, onClose: () 
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        val totalAssets = accountsWithBalances.filter { !it.account.isLiability }.sumOf { maxOf(0L, it.currentBalanceMinor) }
-        val totalLiabilities = accountsWithBalances.filter { it.account.isLiability }.sumOf { kotlin.math.abs(minOf(0L, it.currentBalanceMinor)) }
+        val primaryCurrencyAccounts = accountsWithBalances.filter {
+            it.account.includeInNetWorth && it.account.currency.equals(currency.code, ignoreCase = true)
+        }
+        val totalAssets = primaryCurrencyAccounts.sumOf { acct ->
+            val bal = acct.currentBalanceMinor
+            when {
+                acct.account.isLiability && bal > 0L -> bal // Positive credit card overpayment is an asset
+                !acct.account.isLiability && bal > 0L -> bal
+                else -> 0L
+            }
+        }
+        val totalLiabilities = primaryCurrencyAccounts.sumOf { acct ->
+            val bal = acct.currentBalanceMinor
+            when {
+                acct.account.isLiability && bal < 0L -> -bal
+                !acct.account.isLiability && bal < 0L -> -bal // Negative bank overdraft is a real liability
+                else -> 0L
+            }
+        }
 
         LazyColumn(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 140.dp),

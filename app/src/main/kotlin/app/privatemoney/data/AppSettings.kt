@@ -1,11 +1,47 @@
 package app.privatemoney.data
 
 import android.content.Context
+import android.util.Base64
 import app.privatemoney.domain.model.Currency
+import app.privatemoney.security.KeystoreKeyWrapper
+import java.net.URI
 
-/** Non-secret preferences. Excluded from Android backup via data_extraction_rules. */
+/** Preferences store. Secret tokens & vault keys are Keystore AES-256-GCM wrapped; excluded from OS backup. */
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("pmos_settings", Context.MODE_PRIVATE)
+    private val secretWrapper: KeystoreKeyWrapper by lazy { KeystoreKeyWrapper("pmos_prefs_key_wrap_v1") }
+
+    private fun putSecret(key: String, value: String?) {
+        if (value.isNullOrBlank()) {
+            prefs.edit().remove("enc_$key").remove(key).apply()
+            return
+        }
+        val wrapped = runCatching {
+            val bytes = secretWrapper.wrap(value.toByteArray(Charsets.UTF_8))
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }.getOrNull() ?: throw IllegalStateException("Android Keystore failed to wrap sensitive setting")
+        prefs.edit().putString("enc_$key", wrapped).remove(key).apply()
+    }
+
+    private fun getSecret(key: String): String? {
+        val enc = prefs.getString("enc_$key", null)
+        if (!enc.isNullOrBlank()) {
+            return runCatching {
+                val raw = Base64.decode(enc, Base64.NO_WRAP)
+                val plain = secretWrapper.unwrap(raw)
+                val s = String(plain, Charsets.UTF_8)
+                plain.fill(0)
+                s
+            }.getOrNull()
+        }
+        // One-time transparent migration from legacy plaintext preference key
+        val legacy = prefs.getString(key, null)
+        if (!legacy.isNullOrBlank()) {
+            runCatching { putSecret(key, legacy) }
+            return legacy
+        }
+        return null
+    }
 
     var onboarded: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDED, false)
@@ -57,7 +93,7 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit().putString(KEY_USER_NAME, value).apply()
 
     var blockScreenshots: Boolean
-        get() = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false)
+        get() = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, true)
         set(value) = prefs.edit().putBoolean(KEY_BLOCK_SCREENSHOTS, value).apply()
 
     var supabaseUrl: String
@@ -67,20 +103,27 @@ class AppSettings(context: Context) {
             return runCatching { app.privatemoney.BuildConfig.SUPABASE_URL.ifBlank { DEFAULT_SUPABASE_URL } }
                 .getOrDefault(DEFAULT_SUPABASE_URL)
         }
-        set(value) = prefs.edit().putString(KEY_SUPABASE_URL, value.trim()).apply()
+        set(value) {
+            val normalized = normalizeHttpsOrigin(value)
+            val previous = supabaseUrl.trimEnd('/')
+            prefs.edit().putString(KEY_SUPABASE_URL, normalized).apply()
+            if (!previous.equals(normalized.trimEnd('/'), ignoreCase = true)) {
+                clearAuthAndCloudState()
+            }
+        }
 
     var supabaseAnonKey: String
         get() {
-            val saved = prefs.getString(KEY_SUPABASE_ANON_KEY, "") ?: ""
+            val saved = getSecret(KEY_SUPABASE_ANON_KEY) ?: ""
             if (saved.isNotBlank()) return saved
             return runCatching {
                 val b64 = app.privatemoney.BuildConfig.SUPABASE_ANON_KEY_B64
                 if (b64.isNotBlank()) {
-                    String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8).trim()
+                    String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8).trim()
                 } else ""
             }.getOrDefault("")
         }
-        set(value) = prefs.edit().putString(KEY_SUPABASE_ANON_KEY, value.trim()).apply()
+        set(value) = putSecret(KEY_SUPABASE_ANON_KEY, value.trim().ifBlank { null })
 
     var supabaseUserId: String?
         get() = prefs.getString(KEY_SUPABASE_USER_ID, null)
@@ -91,8 +134,8 @@ class AppSettings(context: Context) {
         set(value) = prefs.edit().putString(KEY_SUPABASE_USER_EMAIL, value?.trim()).apply()
 
     var supabaseAccessToken: String?
-        get() = prefs.getString(KEY_SUPABASE_ACCESS_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_SUPABASE_ACCESS_TOKEN, value?.trim()).apply()
+        get() = getSecret(KEY_SUPABASE_ACCESS_TOKEN)
+        set(value) = putSecret(KEY_SUPABASE_ACCESS_TOKEN, value?.trim())
 
     var lastSyncTimestamp: Long
         get() = prefs.getLong(KEY_LAST_SYNC_TIME, 0L)
@@ -104,13 +147,40 @@ class AppSettings(context: Context) {
 
     var autoVaultKey: String
         get() {
-            val saved = prefs.getString(KEY_AUTO_VAULT_KEY, null)
+            val saved = getSecret(KEY_AUTO_VAULT_KEY)
             if (!saved.isNullOrBlank()) return saved
             val generated = "wos_vault_" + java.util.UUID.randomUUID().toString().replace("-", "")
-            prefs.edit().putString(KEY_AUTO_VAULT_KEY, generated).apply()
+            putSecret(KEY_AUTO_VAULT_KEY, generated)
             return generated
         }
-        set(value) = prefs.edit().putString(KEY_AUTO_VAULT_KEY, value).apply()
+        set(value) = putSecret(KEY_AUTO_VAULT_KEY, value)
+
+    fun clearAuthAndCloudState() {
+        putSecret(KEY_SUPABASE_ACCESS_TOKEN, null)
+        prefs.edit()
+            .remove(KEY_SUPABASE_USER_ID)
+            .remove(KEY_SUPABASE_USER_EMAIL)
+            .remove(KEY_LAST_SYNC_TIME)
+            .putString(KEY_LAST_SYNC_STATUS, "SIGNED_OUT")
+            .apply()
+    }
+
+    fun resetAllPreferences() {
+        prefs.edit().clear().apply()
+        runCatching { secretWrapper.destroy() }
+    }
+
+    private fun normalizeHttpsOrigin(raw: String): String {
+        val cleaned = raw.trim().trimEnd('/')
+        if (cleaned.isBlank()) return DEFAULT_SUPABASE_URL
+        val uri = runCatching { URI(cleaned) }.getOrNull()
+            ?: throw IllegalArgumentException("Invalid Supabase URL.")
+        require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+            "Supabase URL must use https:// with a valid host."
+        }
+        val portSuffix = if (uri.port != -1 && uri.port != 443) ":${uri.port}" else ""
+        return "https://${uri.host}$portSuffix"
+    }
 
     var lastBackupTimestamp: Long
         get() = prefs.getLong(KEY_LAST_BACKUP_TIME, 0L)

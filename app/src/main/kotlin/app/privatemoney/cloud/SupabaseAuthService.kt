@@ -194,6 +194,10 @@ class SupabaseAuthService(
 
     private suspend fun resolveSessionFromHttpVerification(urlStr: String, client: SupabaseClient) = withContext(Dispatchers.IO) {
         val url = java.net.URL(urlStr)
+        val configuredHost = runCatching { java.net.URI(settings.supabaseUrl).host }.getOrNull()
+        if (!url.protocol.equals("https", ignoreCase = true) || configuredHost.isNullOrBlank() || !url.host.equals(configuredHost, ignoreCase = true)) {
+            throw SecurityException("Untrusted verification URL host.")
+        }
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
             instanceFollowRedirects = false
             requestMethod = "GET"
@@ -201,9 +205,12 @@ class SupabaseAuthService(
             connectTimeout = 12000
             readTimeout = 12000
         }
-        conn.connect()
-        val location = conn.getHeaderField("Location") ?: ""
-        conn.disconnect()
+        val location = try {
+            conn.connect()
+            conn.getHeaderField("Location") ?: ""
+        } finally {
+            conn.disconnect()
+        }
 
         if (location.contains("error_description=")) {
             val errorDesc = "[?&#]error_description=([^&]+)".toRegex().find(location)?.groupValues?.get(1)
@@ -242,16 +249,57 @@ class SupabaseAuthService(
         return userId
     }
 
-    suspend fun signOut(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun signOut(clearLocalVaultDb: app.privatemoney.data.local.AppDatabase? = null): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             try {
                 clientInstance?.auth?.signOut()
             } catch (_: Exception) {}
+            clientInstance = null
 
-            settings.supabaseUserId = null
-            settings.supabaseUserEmail = null
-            settings.supabaseAccessToken = null
-            settings.lastSyncStatus = "SIGNED_OUT"
+            settings.clearAuthAndCloudState()
+            if (clearLocalVaultDb != null) {
+                clearLocalVaultDb.clearAllTables()
+                java.io.File(context.filesDir, "backups").deleteRecursively()
+            }
+        }
+    }
+
+    /** Calls the authenticated delete-account Edge Function, then wipes local encrypted database & keys. */
+    suspend fun deleteCloudAndLocalAccount(db: app.privatemoney.data.local.AppDatabase, keyProvider: app.privatemoney.security.DatabaseKeyProvider): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = settings.supabaseAccessToken
+            val baseUrl = settings.supabaseUrl.ifBlank { AppSettings.DEFAULT_SUPABASE_URL }.trimEnd('/')
+            val anonKey = settings.supabaseAnonKey
+            if (!token.isNullOrBlank() && anonKey.isNotBlank()) {
+                val url = java.net.URL("$baseUrl/functions/v1/delete-account")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("apikey", anonKey)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                }
+                try {
+                    conn.outputStream.use { it.write("""{"confirm":"DELETE_MY_ACCOUNT"}""".toByteArray(Charsets.UTF_8)) }
+                    if (conn.responseCode !in 200..299) {
+                        val err = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "HTTP ${conn.responseCode}"
+                        throw IllegalStateException("Cloud account deletion failed: $err")
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            try {
+                clientInstance?.auth?.signOut()
+            } catch (_: Exception) {}
+            clientInstance = null
+            db.clearAllTables()
+            java.io.File(context.filesDir, "backups").deleteRecursively()
+            java.io.File(context.cacheDir, "exports").deleteRecursively()
+            keyProvider.destroy()
+            settings.resetAllPreferences()
         }
     }
 

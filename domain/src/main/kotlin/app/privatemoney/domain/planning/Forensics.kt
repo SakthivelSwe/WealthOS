@@ -211,6 +211,10 @@ object ForensicsEngine {
                 totalCredits += t.amountPaise
                 continue
             }
+            // Internal transfers move funds between the user's own accounts and must not inflate spending or cash burn
+            if (t.type.equals("TRANSFER", ignoreCase = true)) {
+                continue
+            }
 
             totalDebits += t.amountPaise
 

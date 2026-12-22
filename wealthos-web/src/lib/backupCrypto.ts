@@ -134,14 +134,17 @@ export function normalizePayloadForExport(payload: BackupPayload) {
     sort_order: Number(c.sortOrder ?? c.sort_order ?? 0),
   }));
 
+  const nowLocal = new Date();
+  const localTodayStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+
   const txns = (payload.txns || []).map((t: any) => ({
     id: t.id,
     type: t.type,
     amountMinor: Number(t.amountMinor ?? t.amount_minor ?? 0),
     amount_minor: Number(t.amountMinor ?? t.amount_minor ?? 0),
     currency: t.currency || 'INR',
-    localDate: t.localDate ?? t.local_date ?? new Date().toISOString().slice(0, 10),
-    local_date: t.localDate ?? t.local_date ?? new Date().toISOString().slice(0, 10),
+    localDate: t.localDate ?? t.local_date ?? localTodayStr,
+    local_date: t.localDate ?? t.local_date ?? localTodayStr,
     localTime: t.localTime ?? t.local_time ?? '00:00',
     local_time: t.localTime ?? t.local_time ?? '00:00',
     accountId: t.accountId ?? t.account_id,
@@ -304,6 +307,18 @@ export function normalizePayloadForExport(payload: BackupPayload) {
     recurring,
     budgets,   // F-01 fix
     settings,  // F-01 fix
+    ...(payload.life_events || payload.lifeEvents ? { life_events: payload.life_events ?? payload.lifeEvents } : {}),
+    ...(payload.life_event_dates || payload.lifeEventDates ? { life_event_dates: payload.life_event_dates ?? payload.lifeEventDates } : {}),
+    ...(payload.life_event_categories || payload.lifeEventCategories ? { life_event_categories: payload.life_event_categories ?? payload.lifeEventCategories } : {}),
+    ...(payload.life_event_category_budgets || payload.lifeEventCategoryBudgets ? { life_event_category_budgets: payload.life_event_category_budgets ?? payload.lifeEventCategoryBudgets } : {}),
+    ...(payload.life_event_vendors || payload.lifeEventVendors ? { life_event_vendors: payload.life_event_vendors ?? payload.lifeEventVendors } : {}),
+    ...(payload.life_event_expenses || payload.lifeEventExpenses ? { life_event_expenses: payload.life_event_expenses ?? payload.lifeEventExpenses } : {}),
+    ...(payload.life_event_payments || payload.lifeEventPayments ? { life_event_payments: payload.life_event_payments ?? payload.lifeEventPayments } : {}),
+    ...(payload.life_event_contributions || payload.lifeEventContributions ? { life_event_contributions: payload.life_event_contributions ?? payload.lifeEventContributions } : {}),
+    ...(payload.life_event_savings_allocations || payload.lifeEventSavingsAllocations ? { life_event_savings_allocations: payload.life_event_savings_allocations ?? payload.lifeEventSavingsAllocations } : {}),
+    ...(payload.life_event_funding_scenarios || payload.lifeEventFundingScenarios ? { life_event_funding_scenarios: payload.life_event_funding_scenarios ?? payload.lifeEventFundingScenarios } : {}),
+    ...(payload.life_event_loan_offers || payload.lifeEventLoanOffers ? { life_event_loan_offers: payload.life_event_loan_offers ?? payload.lifeEventLoanOffers } : {}),
+    ...(payload.life_event_attachments || payload.lifeEventAttachments ? { life_event_attachments: payload.life_event_attachments ?? payload.lifeEventAttachments } : {}),
   };
 }
 
@@ -403,8 +418,11 @@ export function parseBackupMetadata(envelope: Uint8Array): {
   metadata: BackupMetadata;
   saltOffset: number;
 } {
-  if (envelope.length < 4 + 4 + 4 + 16 + 12 + 16) {
+  if (envelope.length < MIN_ENVELOPE_SIZE) {
     throw new Error('Envelope is too small to be a valid WealthOS backup.');
+  }
+  if (envelope.length > MAX_ENVELOPE_SIZE) {
+    throw new Error(`Envelope exceeds maximum allowed size (${MAX_ENVELOPE_SIZE} bytes).`);
   }
 
   // Verify magic "WOSB"
@@ -421,8 +439,11 @@ export function parseBackupMetadata(envelope: Uint8Array): {
   }
 
   const metadataLen = view.getInt32(8, false);
-  if (metadataLen <= 0 || metadataLen > 100_000) {
+  if (metadataLen <= 0 || metadataLen > MAX_METADATA_SIZE) {
     throw new Error(`Corrupted metadata length: ${metadataLen}`);
+  }
+  if (12 + metadataLen + 16 + 12 + 16 > envelope.length) {
+    throw new Error('Truncated backup envelope: header length exceeds payload bounds.');
   }
 
   const metadataBytes = envelope.subarray(12, 12 + metadataLen);

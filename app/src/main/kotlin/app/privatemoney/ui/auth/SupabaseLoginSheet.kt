@@ -176,10 +176,16 @@ fun SupabaseLoginSheet(
                         )
                         Button(
                             onClick = {
-                                app.settings.supabaseUrl = customUrl
-                                app.settings.supabaseAnonKey = customAnonKey
-                                showConfig = false
-                                Toast.makeText(context, "Cloud settings saved", Toast.LENGTH_SHORT).show()
+                                try {
+                                    app.settings.supabaseUrl = customUrl
+                                    app.settings.supabaseAnonKey = customAnonKey
+                                    step = if (app.authService.isLoggedIn()) "LOGGED_IN" else "EMAIL"
+                                    showConfig = false
+                                    errorMessage = null
+                                    Toast.makeText(context, "Cloud settings saved", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    errorMessage = e.message ?: "Invalid Supabase URL."
+                                }
                             },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -297,13 +303,13 @@ fun SupabaseLoginSheet(
                             onClick = {
                                 isLoading = true
                                 scope.launch(Dispatchers.IO) {
-                                    app.authService.signOut()
+                                    app.authService.signOut(clearLocalVaultDb = app.database)
                                     withContext(Dispatchers.Main) {
                                         isLoading = false
                                         step = "EMAIL"
                                         successMessage = null
                                         errorMessage = null
-                                        Toast.makeText(context, "Signed out of cloud account", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Signed out and cleared local cached vault", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             },
@@ -313,7 +319,7 @@ fun SupabaseLoginSheet(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Sign Out of Account", fontWeight = FontWeight.SemiBold)
+                            Text("Sign Out & Clear Local Cache", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -415,6 +421,7 @@ fun SupabaseLoginSheet(
                                 }
                                 isLoading = true
                                 errorMessage = null
+                                val previousUserId = app.settings.supabaseUserId
                                 scope.launch(Dispatchers.IO) {
                                     val res = if (isSignUp) {
                                         app.authService.signUpWithPassword(cleanEmail, password)
@@ -428,13 +435,22 @@ fun SupabaseLoginSheet(
                                         }
                                         return@launch
                                     }
+                                    val newUserId = res.getOrNull()
+                                    if (!previousUserId.isNullOrBlank() && previousUserId != newUserId) {
+                                        app.database.clearAllTables()
+                                    }
                                     val syncRes = app.syncEngine.syncAll()
                                     withContext(Dispatchers.Main) {
                                         isLoading = false
                                         step = "LOGGED_IN"
-                                        successMessage = "Successfully connected as $cleanEmail! Pulled ${syncRes.accountsPulled} accounts from Web."
-                                        onLoginSuccess(cleanEmail)
-                                        Toast.makeText(context, "Account verified & synchronized!", Toast.LENGTH_LONG).show()
+                                        if (syncRes.isSuccess) {
+                                            successMessage = "Connected as $cleanEmail! Pulled ${syncRes.accountsPulled} accounts and ${syncRes.txnsPulled} txns."
+                                            onLoginSuccess(cleanEmail)
+                                            Toast.makeText(context, "Account verified & synchronized!", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            errorMessage = "Signed in as $cleanEmail, but sync failed: ${syncRes.errorMessage}"
+                                            onLoginSuccess(cleanEmail)
+                                        }
                                     }
                                 }
                             },

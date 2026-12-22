@@ -61,8 +61,12 @@ object DebtPayoffEngine {
         val states = loans.map { LoanState(it.name, it.balancePaise, it.rateBps, it.minimumPaymentPaise) }
         val budget = states.sumOf { it.min } + extraMonthlyPaymentPaise
 
-        // First month interest check
-        val initialMonthInterest = states.sumOf { Money.roundHalfUp(it.bal * it.rate.toLong(), 120000L) }
+        // First month interest check (overflow-safe via BigInteger)
+        val initialMonthInterest = states.sumOf {
+            val num = java.math.BigInteger.valueOf(it.bal).multiply(java.math.BigInteger.valueOf(it.rate.toLong()))
+            val den = java.math.BigInteger.valueOf(120000L)
+            num.shiftLeft(1).add(den).divide(den.shiftLeft(1)).longValueExact()
+        }
         if (budget <= initialMonthInterest) {
             return DebtPayoffResult(strategy, MAX_MONTHS, initialMonthInterest * MAX_MONTHS, isTerminating = false)
         }
@@ -79,7 +83,9 @@ object DebtPayoffEngine {
             // Accrue monthly interest
             for (l in states) {
                 if (l.bal > 0L) {
-                    val interest = Money.roundHalfUp(l.bal * l.rate.toLong(), 120000L)
+                    val num = java.math.BigInteger.valueOf(l.bal).multiply(java.math.BigInteger.valueOf(l.rate.toLong()))
+                    val den = java.math.BigInteger.valueOf(120000L)
+                    val interest = num.shiftLeft(1).add(den).divide(den.shiftLeft(1)).longValueExact()
                     l.bal += interest
                     totalInterest += interest
                 }

@@ -6,12 +6,12 @@ import { allocate, FRAMEWORKS } from '../src/lib/allocation.js';
 import { evaluateEmi, evaluateSavingsRate, evaluateRunway } from '../src/lib/healthRules.js';
 
 test('Phase 7: AI Integration, Insights, Payday Wizard & Behavioural Guardrails (§9, §8.8, §5.14)', async (t) => {
-  await t.test('Health check Edge Function reports schema_version and functions_version without PII (§9.3)', () => {
+  await t.test('Health check Edge Function reports status=ok without leaking schema, model, or PII', () => {
     const healthFile = readFileSync(resolve('../supabase/functions/health/index.ts'), 'utf-8');
-    assert.match(healthFile, /schema_version:\s*"20261024000000_wealthos_v2"/);
-    assert.match(healthFile, /functions_version:\s*"3\.0\.0"/);
     assert.match(healthFile, /status:\s*"ok"/);
-    // Assert no user data or PII in health function
+    assert.match(healthFile, /req\.method\s*!==\s*"GET"/);
+    // Security hardening: public liveness probe must NOT disclose schema/function versions or model names or PII
+    assert.doesNotMatch(healthFile, /schema_version|functions_version|gemini/i);
     assert.doesNotMatch(healthFile, /user_id|email|phone|password|balance/i);
   });
 

@@ -1,0 +1,30 @@
+{
+  "description": "Shared test vectors for Life Events & Marriage Financial Planner across Kotlin and TypeScript",
+  "photographyVendorScenario": {
+    "quotedMinor": 8000000,
+    "agreedMinor": 7000000,
+    "advanceMinor": 2000000,
+    "expectedQuotationSavingsMinor": 1000000,
+    "expectedTotalPaidMinor": 2000000,
+    "expectedRemainingMinor": 5000000
+  },
+  "dashboardScenario": {
+    "todayYmd": "2026-12-22",
+    "targetDateYmd": "2027-06-22",
+    "estimatedBudgetMinor": 100000000,
+    "personalSavingsMinor": 20000000,
+    "expectedDaysRemaining": 182,
+    "expectedRemainingMonths": 6,
+    "expectedPaidMinor": 2500000,
+    "expectedCommittedMinor": 15000000,
+    "expectedPlannedOnlyMinor": 10000000,
+    "expectedOutstandingPayablesMinor": 12500000,
+    "expectedReceivedContributionsMinor": 10000000,
+    "expectedPendingContributionsMinor": 15000000,
+    "expectedActualSavingsTransferredMinor": 5000000,
+    "expectedAvailableSavingsMinor": 25000000,
+    "expectedConfirmedFundingMinor": 35000000,
+    "expectedRemainingGapMinor": 65000000,
+    "expectedRequiredMonthlyMinor": 10833334
+  }
+}

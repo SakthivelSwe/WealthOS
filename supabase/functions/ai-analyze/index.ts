@@ -8,7 +8,8 @@ import {
   readLimitedJson,
   requireUser,
 } from "../_shared/guard.ts";
-import { callGemini, modelName, sanitizeUntrusted, SYSTEM_RULES } from "../_shared/gemini.ts";
+import { callGemini, modelName, SYSTEM_RULES } from "../_shared/gemini.ts";
+import { validateAnalyzeOutput, validateAnalyzeRequest } from "../_shared/validate.ts";
 
 const COACH_SCHEMA_HINT = `
 Respond with JSON matching:
@@ -35,46 +36,36 @@ Respond with JSON matching:
 `;
 
 Deno.serve(async (req: Request): Promise<Response> => {
-  if (req.method === "OPTIONS") return corsPreflight();
+  if (req.method === "OPTIONS") return corsPreflight(req);
   const requestId = crypto.randomUUID();
-  if (req.method !== "POST") return errorResponse(405, "method_not_allowed", requestId);
+  if (req.method !== "POST") return errorResponse(405, "method_not_allowed", requestId, req);
 
   try {
     const userId = await requireUser(req);
     checkMinuteLimit(userId);
-    const body = await readLimitedJson(req);
+
+    // Validate request structure BEFORE consuming daily AI quota
+    const rawBody = await readLimitedJson(req);
+    const input = validateAnalyzeRequest(rawBody);
+
     await consumeDailyQuota(userId);
 
-    const mode = body.mode === "market_pulse" ? "market_pulse" : "coach";
-    const isMarketPulse = mode === "market_pulse";
-
-    const salaryRupees = Number(body.salaryRupees) || 0;
-    const fixedBaselineRupees = Number(body.fixedBaselineRupees) || 0;
-    const currentLiquidBalanceRupees = Number(body.currentLiquidBalanceRupees) || 0;
-    const dailySafeUpiRupees = Number(body.dailySafeUpiRupees) || 0;
-    const sevenDayBurnPercent = Number(body.sevenDayBurnPercent) || 0;
-    const regretLeakTotalRupees = Number(body.regretLeakTotalRupees) || 0;
-    const topLeakMerchants = Array.isArray(body.topLeakMerchants) ? body.topLeakMerchants.slice(0, 5) : [];
-    const sevenSevenSevenStatus = sanitizeUntrusted(String(body.sevenSevenSevenStatus || "AMBER"), 30);
-    const emergencyRunwayMonths = Number(body.emergencyRunwayMonths) || 0;
-    const equityToDebtRatio = sanitizeUntrusted(String(body.equityToDebtRatio || "60:40"), 20);
-    const userCity = sanitizeUntrusted(String(body.userCity || "Chennai"), 50);
-
+    const isMarketPulse = input.mode === "market_pulse";
     const promptData = [
       "USER FINANCIAL DATA (AGGREGATES ONLY)",
       "------------------------------------",
-      `Mode: ${mode}`,
-      `Salary: ₹${salaryRupees}`,
-      `Fixed Baseline (Essentials): ₹${fixedBaselineRupees}`,
-      `Current Liquid Balance: ₹${currentLiquidBalanceRupees}`,
-      `Daily Safe Spend Allowance: ₹${dailySafeUpiRupees}`,
-      `7-Day Discretionary Velocity: ${sevenDayBurnPercent}%`,
-      `User-Tagged Joyless Leaks: ₹${regretLeakTotalRupees}`,
-      `Emergency Runway: ${emergencyRunwayMonths} months`,
-      `7-7-7 Health Status: ${sevenSevenSevenStatus}`,
-      `Target Asset Split: ${equityToDebtRatio}`,
-      `User City: ${userCity}`,
-      `Top Merchants: ${topLeakMerchants.map((m: any) => `${m.name}: ₹${m.totalRupees || 0}`).join(", ")}`,
+      `Mode: ${input.mode}`,
+      `Salary: ₹${input.salaryRupees}`,
+      `Fixed Baseline (Essentials): ₹${input.fixedBaselineRupees}`,
+      `Current Liquid Balance: ₹${input.currentLiquidBalanceRupees}`,
+      `Daily Safe Spend Allowance: ₹${input.dailySafeUpiRupees}`,
+      `7-Day Discretionary Velocity: ${input.sevenDayBurnPercent}%`,
+      `User-Tagged Joyless Leaks: ₹${input.regretLeakTotalRupees}`,
+      `Emergency Runway: ${input.emergencyRunwayMonths} months`,
+      `7-7-7 Health Status: ${input.sevenSevenSevenStatus}`,
+      `Target Asset Split: ${input.equityToDebtRatio}`,
+      `User City: ${input.userCity}`,
+      `Top Merchants: ${input.topLeakMerchants.map((m) => `${m.name}: ₹${m.totalRupees}`).join(", ")}`,
       "------------------------------------",
     ].join("\n");
 
@@ -85,17 +76,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
       enableGrounding: isMarketPulse,
     });
 
+    const validatedData = validateAnalyzeOutput(geminiRes.data, input.mode);
+
     return json(200, {
       requestId,
       model: modelName(),
-      mode,
-      data: geminiRes.data,
+      mode: input.mode,
+      data: validatedData,
       sources: geminiRes.sources || [],
       timestamp: new Date().toISOString(),
       disclaimer: "Educational, not financial advice. No numbers were recomputed by AI.",
-    });
+    }, req);
   } catch (e) {
-    if (e instanceof HttpError) return errorResponse(e.status, e.code, requestId);
-    return errorResponse(500, "internal_error", requestId);
+    if (e instanceof HttpError) return errorResponse(e.status, e.code, requestId, req);
+    return errorResponse(500, "internal_error", requestId, req);
   }
 });
