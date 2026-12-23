@@ -395,6 +395,7 @@ private fun AddAccountScreen(
     var type by remember { mutableStateOf(AccountType.BANK) }
     var institution by remember { mutableStateOf("") }
     var balanceStr by remember { mutableStateOf("") }
+    var balanceError by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -498,9 +499,14 @@ private fun AddAccountScreen(
 
             OutlinedTextField(
                 value = balanceStr,
-                onValueChange = { balanceStr = it },
+                onValueChange = {
+                    balanceStr = it
+                    balanceError = null
+                },
                 label = { Text("Opening Balance (${currency.code})") },
                 placeholder = { Text("0.00") },
+                isError = balanceError != null,
+                supportingText = balanceError?.let { err -> { Text(err, color = MaterialTheme.colorScheme.error) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -510,9 +516,18 @@ private fun AddAccountScreen(
 
             Button(
                 onClick = {
-                    val balanceMinor = runCatching { Money.parse(balanceStr.ifBlank { "0" }, currency).amountMinor }.getOrDefault(0L)
+                    val trimmed = balanceStr.trim()
+                    val parsed = if (trimmed.isBlank()) {
+                        0L
+                    } else {
+                        runCatching { Money.parse(trimmed, currency).amountMinor }.getOrNull()
+                    }
+                    if (parsed == null) {
+                        balanceError = "Enter a valid number (e.g. 1000 or 1000.50)"
+                        return@Button
+                    }
                     if (name.isNotBlank()) {
-                        onSave(name, type, balanceMinor, institution.ifBlank { null })
+                        onSave(name.trim(), type, parsed, institution.ifBlank { null })
                     }
                 },
                 enabled = name.isNotBlank(),

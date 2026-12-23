@@ -20,9 +20,11 @@ class NightlyReminderReceiver : BroadcastReceiver() {
         Log.i("WealthOS", "NightlyReminderReceiver triggered: $action")
         val app = context.applicationContext as? App
 
+        val todayStr = java.time.LocalDate.now().toString()
+
         when (action) {
             NightlyReminderScheduler.ACTION_NIGHTLY_9PM -> {
-                NotificationHub.sendNightly9PmCheckIn(context)
+                NotificationHub.sendNightly9PmCheckIn(context, app?.settings)
                 NightlyReminderScheduler.scheduleNightlyAlarms(context)
 
                 app?.let {
@@ -34,6 +36,7 @@ class NightlyReminderReceiver : BroadcastReceiver() {
                                 message = "Take a minute to log your dinner, transport, or UPI payments today. Keep your ledger clear and accurate!",
                                 category = "CHECK_IN",
                                 actionType = NotificationHub.ACTION_ADD_EXPENSE,
+                                dedupKey = "checkin_9pm_$todayStr",
                             )
                         } catch (_: Exception) {
                         } finally {
@@ -43,7 +46,7 @@ class NightlyReminderReceiver : BroadcastReceiver() {
                 }
             }
             NightlyReminderScheduler.ACTION_NIGHTLY_10PM -> {
-                NotificationHub.sendNightly10PmWrapUp(context)
+                NotificationHub.sendNightly10PmWrapUp(context, app?.settings)
                 NightlyReminderScheduler.scheduleNightlyAlarms(context)
 
                 app?.let {
@@ -55,6 +58,7 @@ class NightlyReminderReceiver : BroadcastReceiver() {
                                 message = "Review your daily pacing and make sure today's transactions are balanced before sleep.",
                                 category = "CHECK_IN",
                                 actionType = NotificationHub.ACTION_REVIEW_DAY,
+                                dedupKey = "checkin_10pm_$todayStr",
                             )
                         } catch (_: Exception) {
                         } finally {

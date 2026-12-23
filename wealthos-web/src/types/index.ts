@@ -212,6 +212,12 @@ export interface ChitFund {
   updated_at: number;
 }
 
+export interface RecurringPriceChange {
+  date: string;
+  old_amount_minor: number;
+  new_amount_minor: number;
+}
+
 export interface RecurringTransaction {
   id: string;
   user_id: string;
@@ -224,6 +230,14 @@ export interface RecurringTransaction {
   frequency: Frequency;
   next_run_date: string;
   active: boolean;
+  auto_post?: boolean;
+  renewal_date?: string | null;
+  reminder_days_before?: number;
+  cancellation_notes?: string | null;
+  archived?: boolean;
+  last_amount_minor?: number | null;
+  price_history?: RecurringPriceChange[];
+  deleted_at?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -312,6 +326,7 @@ export const CURRENCIES: CurrencyInfo[] = [
   { code: 'EUR', symbol: '€', name: 'Euro', minorUnit: 2 },
   { code: 'GBP', symbol: '£', name: 'British Pound', minorUnit: 2 },
   { code: 'JPY', symbol: '¥', name: 'Japanese Yen', minorUnit: 0 },
+  { code: 'KWD', symbol: 'KD ', name: 'Kuwaiti Dinar', minorUnit: 3 },
   { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', minorUnit: 2 },
   { code: 'AED', symbol: 'د.إ', name: 'UAE Dirham', minorUnit: 2 },
   { code: 'AUD', symbol: 'A$', name: 'Australian Dollar', minorUnit: 2 },
@@ -322,12 +337,53 @@ export function getCurrencyInfo(code: string): CurrencyInfo {
   return CURRENCIES.find(c => c.code === code) || { code, symbol: code + ' ', name: code, minorUnit: 2 };
 }
 
+function groupDigits(intStr: string, indian: boolean): string {
+  if (!indian) {
+    return intStr.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  if (intStr.length <= 3) return intStr;
+  const last3 = intStr.slice(-3);
+  let rest = intStr.slice(0, -3);
+  const chunks: string[] = [];
+  while (rest.length > 2) {
+    chunks.unshift(rest.slice(-2));
+    rest = rest.slice(0, -2);
+  }
+  if (rest.length > 0) chunks.unshift(rest);
+  return `${chunks.join(',')},${last3}`;
+}
+
 export function formatMoney(amountMinor: number, currencyCode: string = 'INR', masked: boolean = false): string {
   if (masked) return '••••••';
   const info = getCurrencyInfo(currencyCode);
-  const amount = amountMinor / Math.pow(10, info.minorUnit);
-  const locale = currencyCode === 'INR' ? 'en-IN' : 'en-US';
-  return `${info.symbol}${amount.toLocaleString(locale, { minimumFractionDigits: info.minorUnit, maximumFractionDigits: info.minorUnit })}`;
+  const safeMinor = Number.isFinite(amountMinor) ? Math.trunc(amountMinor) : 0;
+  const neg = safeMinor < 0;
+  const absVal = BigInt(Math.abs(safeMinor));
+  let scale = 1n;
+  for (let i = 0; i < info.minorUnit; i++) scale *= 10n;
+  const whole = info.minorUnit > 0 ? absVal / scale : absVal;
+  const frac = info.minorUnit > 0 ? absVal % scale : 0n;
+  const grouped = groupDigits(whole.toString(), currencyCode === 'INR');
+  const fracPart = info.minorUnit > 0 ? `.${frac.toString().padStart(info.minorUnit, '0')}` : '';
+  return `${neg ? '-' : ''}${info.symbol}${grouped}${fracPart}`;
+}
+
+/**
+ * Pure integer converter from minor units (e.g. paise) to an editable decimal string
+ * respecting the currency's exact minorUnit without floating-point rounding or / 100 hardcoding.
+ */
+export function minorToInputString(minor: number, currencyCode: string = 'INR'): string {
+  const safeMinor = Number.isFinite(minor) ? Math.trunc(minor) : 0;
+  if (safeMinor === 0) return '';
+  const unit = getCurrencyInfo(currencyCode).minorUnit;
+  const neg = safeMinor < 0;
+  const absVal = BigInt(Math.abs(safeMinor));
+  if (unit === 0) return `${neg ? '-' : ''}${absVal.toString()}`;
+  let scale = 1n;
+  for (let i = 0; i < unit; i++) scale *= 10n;
+  const whole = absVal / scale;
+  const frac = (absVal % scale).toString().padStart(unit, '0').replace(/0+$/, '');
+  return `${neg ? '-' : ''}${whole.toString()}${frac ? `.${frac}` : ''}`;
 }
 
 export function parseMoney(text: string, currencyCode: string = 'INR'): number {
@@ -797,5 +853,66 @@ export interface LifeEventAttachment {
   local_uri: string | null;
   created_at: number;
   deleted_at: number | null;
+}
+
+export type DbAssetValuationKind =
+  | 'INVESTMENT'
+  | 'FIXED_DEPOSIT'
+  | 'REAL_ESTATE'
+  | 'GOLD'
+  | 'RETIREMENT'
+  | 'LIABILITY'
+  | 'OTHER_ASSET';
+
+export interface NetWorthValuation {
+  id: string;
+  user_id: string;
+  account_id: string | null;
+  asset_label: string;
+  asset_kind: DbAssetValuationKind;
+  valuation_minor: number;
+  currency: string;
+  valuation_date: string;
+  fx_rate_bps: number | null;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export type DbReconciliationStatus =
+  | 'FULLY_RECONCILED'
+  | 'PARTIALLY_RECONCILED'
+  | 'UNRECONCILED';
+
+export interface ReconciliationSession {
+  id: string;
+  user_id: string;
+  account_id: string;
+  currency: string;
+  statement_start_date: string;
+  statement_end_date: string;
+  opening_balance_minor: number;
+  statement_closing_minor: number;
+  ledger_closing_minor: number;
+  status: DbReconciliationStatus;
+  matched_count: number;
+  unmatched_count: number;
+  duplicate_count: number;
+  import_batch_id: string | null;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}
+
+export type SyncStatus = 'SYNCED' | 'PENDING' | 'OFFLINE' | 'FAILED' | 'CONFLICT_DETECTED';
+
+export interface SyncStateSnapshot {
+  status: SyncStatus;
+  pendingCount: number;
+  conflictCount: number;
+  lastSyncedAt: number | null;
+  errorMessage: string | null;
 }
 

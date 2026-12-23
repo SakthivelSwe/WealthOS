@@ -312,8 +312,8 @@ WHERE id = 'backups';
 DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
 CREATE POLICY "profiles_update_own"
     ON public.profiles FOR UPDATE TO authenticated
-    USING ((SELECT auth.uid()) = id)
-    WITH CHECK ((SELECT auth.uid()) = id);
+    USING ((SELECT auth.uid()) = user_id)
+    WITH CHECK ((SELECT auth.uid()) = user_id);
 
 DROP POLICY IF EXISTS "Users see own monthly plans" ON public.user_monthly_plans;
 CREATE POLICY "Users see own monthly plans"
@@ -388,7 +388,7 @@ BEGIN
     DELETE FROM public.backup_objects WHERE user_id = v_uid;
     DELETE FROM public.sync_metadata WHERE user_id = v_uid;
     DELETE FROM public.ai_usage WHERE user_id = v_uid;
-    DELETE FROM public.profiles WHERE id = v_uid;
+    DELETE FROM public.profiles WHERE user_id = v_uid;
 END;
 $$;
 

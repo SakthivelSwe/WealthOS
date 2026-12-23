@@ -474,12 +474,15 @@ export function InsightsPage() {
                       tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
-                      tickFormatter={(v) => v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`}
+                      tickFormatter={(v) => {
+                        const sym = currencyInfo.symbol;
+                        return v >= 1000 ? `${sym}${(v / 1000).toFixed(0)}k` : `${sym}${v}`;
+                      }}
                     />
                     <Tooltip
                       contentStyle={{ background: 'var(--tooltip-bg)', border: '1px solid var(--border-color)', borderRadius: 12, color: 'var(--text-primary)' }}
                       labelStyle={{ color: 'var(--text-primary)', fontWeight: 700 }}
-                      formatter={(v: any) => formatMoney(Math.round(Number(v || 0) * 100), currency, masked)}
+                      formatter={(v: any) => formatMoney(Math.round(Number(v || 0) * currencyDivisor), currency, masked)}
                     />
                     <Bar dataKey="income" fill="var(--accent-mint)" radius={[6, 6, 0, 0]} name="Income" />
                     <Bar dataKey="expense" fill="var(--accent-danger)" radius={[6, 6, 0, 0]} name="Expense" />
@@ -515,7 +518,7 @@ export function InsightsPage() {
                         </Pie>
                         <Tooltip
                           contentStyle={{ background: 'var(--tooltip-bg)', border: '1px solid var(--border-color)', borderRadius: 8, fontSize: 12, color: 'var(--text-primary)' }}
-                          formatter={(v: any) => formatMoney(Math.round(Number(v || 0) * 100), currency, masked)}
+                          formatter={(v: any) => formatMoney(Math.round(Number(v || 0) * currencyDivisor), currency, masked)}
                         />
                       </PieChart>
                     </ResponsiveContainer>

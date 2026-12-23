@@ -62,9 +62,9 @@ export interface StatementParseResult {
   importBatchId?: string;
 }
 
-/** Parse an Indian or international monetary string into integer minor units (paise/cents). */
-export function parseStatementAmount(raw: string | number | null | undefined): number {
-  return parseMoneyInteger(raw, 2);
+/** Parse an Indian or international monetary string into integer minor units using the currency's minorUnit. */
+export function parseStatementAmount(raw: string | number | null | undefined, minorUnit: number = 2): number {
+  return parseMoneyInteger(raw, minorUnit);
 }
 
 /** Legacy splitCsvLine helper for tests, backed by RFC 4180 parser */
@@ -112,7 +112,8 @@ export function parseBankStatement(
   existingTxns: Transaction[] = [],
   accountId?: string,
   smallScanThresholdPaise: number = 20000, // ₹200
-  customMapping?: Partial<ColumnMapping>
+  customMapping?: Partial<ColumnMapping>,
+  minorUnit: number = 2
 ): StatementParseResult {
   const rawRows = readCsv(text);
   const importBatchId = 'batch_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
@@ -197,8 +198,8 @@ export function parseBankStatement(
     const narration = cols[descCol] || '';
     if (!narration.trim()) continue;
 
-    let debitMinor = debitCol >= 0 ? parseStatementAmount(cols[debitCol]) : 0;
-    let creditMinor = creditCol >= 0 ? parseStatementAmount(cols[creditCol]) : 0;
+    let debitMinor = debitCol >= 0 ? Math.abs(parseStatementAmount(cols[debitCol], minorUnit)) : 0;
+    let creditMinor = creditCol >= 0 ? Math.abs(parseStatementAmount(cols[creditCol], minorUnit)) : 0;
 
     // Single amount column logic
     if (debitMinor === 0 && creditMinor === 0 && amountCol >= 0) {
@@ -208,9 +209,9 @@ export function parseBankStatement(
       const isDebitIndicator = indicatorStr === 'DR' || indicatorStr === 'D' || indicatorStr === 'DEBIT' || indicatorStr === 'W';
       const isCreditIndicator = indicatorStr === 'CR' || indicatorStr === 'C' || indicatorStr === 'CREDIT' || indicatorStr === 'DEP';
 
-      const amt = parseStatementAmount(amtStr);
+      const amt = parseStatementAmount(amtStr, minorUnit);
       if (isCreditIndicator) {
-        creditMinor = amt;
+        creditMinor = Math.abs(amt);
       } else if (isDebitIndicator || isNegativeByFormat || amt < 0) {
         debitMinor = Math.abs(amt);
       } else {
@@ -221,7 +222,7 @@ export function parseBankStatement(
     if (debitMinor === 0 && creditMinor === 0) continue;
 
     const balanceMinor = balanceCol >= 0 && cols[balanceCol]
-      ? parseStatementAmount(cols[balanceCol])
+      ? parseStatementAmount(cols[balanceCol], minorUnit)
       : null;
     if (balanceMinor !== null) {
       runningBalances.push(balanceMinor);

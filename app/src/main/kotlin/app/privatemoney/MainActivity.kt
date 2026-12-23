@@ -210,14 +210,36 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun promptReauth(reason: String, onVerified: (Boolean) -> Unit) {
-        if (!BiometricAuth.isAvailable(this)) {
-            onVerified(true)
+        if (BiometricAuth.isAvailable(this)) {
+            app.lock.setPromptingAuthentication(true)
+            BiometricAuth.prompt(this, reason) { success ->
+                app.lock.setPromptingAuthentication(false)
+                onVerified(success)
+            }
             return
         }
-        app.lock.setPromptingAuthentication(true)
-        BiometricAuth.prompt(this, reason) { success ->
-            app.lock.setPromptingAuthentication(false)
-            onVerified(success)
+        val input = android.widget.EditText(this).apply {
+            hint = "Type CONFIRM to proceed"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
         }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Security Confirmation")
+            .setMessage("Device biometrics are unavailable.\n$reason\n\nType CONFIRM below to authorize.")
+            .setView(input)
+            .setCancelable(true)
+            .setOnCancelListener { onVerified(false) }
+            .setNegativeButton("Cancel") { d, _ ->
+                d.dismiss()
+                onVerified(false)
+            }
+            .setPositiveButton("Verify") { d, _ ->
+                val ok = input.text?.toString()?.trim()?.equals("CONFIRM", ignoreCase = false) == true
+                d.dismiss()
+                if (!ok) {
+                    Toast.makeText(this, "Confirmation phrase mismatch. Action cancelled.", Toast.LENGTH_SHORT).show()
+                }
+                onVerified(ok)
+            }
+            .show()
     }
 }

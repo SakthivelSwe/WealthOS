@@ -45,7 +45,8 @@ object StatementParser {
     fun parseCsv(
         text: String,
         limits: ImportLimits = ImportLimits(),
-        smallScanThresholdPaise: Long = DEFAULT_SMALL_SCAN_THRESHOLD_PAISE
+        smallScanThresholdPaise: Long = DEFAULT_SMALL_SCAN_THRESHOLD_PAISE,
+        minorUnit: Int = 2,
     ): StatementParseResult {
         val detectedDelim = CsvReader.detectDelimiter(text)
         val rawRows = CsvReader.read(text, detectedDelim, limits)
@@ -90,8 +91,8 @@ object StatementParser {
                 if (debitCol >= 0 && creditCol >= 0) {
                     val debitStr = row.getOrNull(debitCol)?.trim().orEmpty()
                     val creditStr = row.getOrNull(creditCol)?.trim().orEmpty()
-                    val debitVal = parseAmountMinor(debitStr)
-                    val creditVal = parseAmountMinor(creditStr)
+                    val debitVal = kotlin.math.abs(parseAmountMinor(debitStr, minorUnit))
+                    val creditVal = kotlin.math.abs(parseAmountMinor(creditStr, minorUnit))
 
                     if (debitVal > 0L) {
                         amountMinor = debitVal
@@ -110,13 +111,13 @@ object StatementParser {
                     val isDebitIndicator = indicatorStr == "DR" || indicatorStr == "D" || indicatorStr == "DEBIT" || indicatorStr == "W"
                     val isCreditIndicator = indicatorStr == "CR" || indicatorStr == "C" || indicatorStr == "CREDIT" || indicatorStr == "DEP"
 
-                    val parsedAmt = parseAmountMinor(amtStr)
-                    amountMinor = parsedAmt
+                    val parsedSigned = parseAmountMinor(amtStr, minorUnit)
+                    amountMinor = kotlin.math.abs(parsedSigned)
 
                     type = when {
                         isCreditIndicator -> TransactionType.INCOME
                         isDebitIndicator -> TransactionType.EXPENSE
-                        isNegativeByFormat -> TransactionType.EXPENSE
+                        isNegativeByFormat || parsedSigned < 0L -> TransactionType.EXPENSE
                         else -> TransactionType.INCOME // default positive credit unless indicator says debit
                     }
                 }
@@ -129,7 +130,7 @@ object StatementParser {
                 val balanceMinor = if (balanceCol >= 0) {
                     val bStr = row.getOrNull(balanceCol)?.trim().orEmpty()
                     if (bStr.isNotBlank() && bStr != "-" && bStr != "—") {
-                        val bVal = parseAmountMinor(bStr)
+                        val bVal = parseAmountMinor(bStr, minorUnit)
                         runningBalances.add(bVal)
                         bVal
                     } else null
@@ -140,7 +141,8 @@ object StatementParser {
                 val explicitRef = if (refCol >= 0) row.getOrNull(refCol)?.trim()?.takeIf { it.isNotBlank() } else null
                 val finalReference = explicitRef ?: decoded.referenceOrRrn
 
-                val finalType = if (decoded.isSelfTransfer) {
+                val isIncomingTransfer = (type == TransactionType.INCOME) && decoded.isSelfTransfer
+                val finalType = if (decoded.isSelfTransfer && !isIncomingTransfer) {
                     TransactionType.TRANSFER
                 } else {
                     type
@@ -229,16 +231,27 @@ object StatementParser {
     }
 
     /**
-     * Pure integer parsing of minor units from amount strings.
+     * Pure integer parsing of minor units from amount strings supporting optional minorUnit,
+     * currency prefixes ("Rs.", "INR", "USD"), parentheses "(500.00)", and "Dr" suffix.
      */
-    fun parseAmountMinor(text: String): Long {
-        val clean = text.replace(Regex("[^0-9.]"), "")
+    fun parseAmountMinor(text: String, minorUnit: Int = 2): Long {
+        val s = text.trim()
+        if (s.isBlank() || s == "-" || s == "—") return 0L
+        val isNeg = (s.startsWith("(") && s.endsWith(")")) ||
+            s.endsWith("Dr", ignoreCase = true) ||
+            s.startsWith("-")
+        val withoutPrefix = s.replace(Regex("[A-Za-z]+\\.?"), "")
+        val clean = withoutPrefix.replace(Regex("[^0-9.]"), "")
         if (clean.isBlank()) return 0L
         val parts = clean.split(".")
         val integerPart = parts[0].toLongOrNull() ?: 0L
-        val decimalPart = if (parts.size > 1) {
-            parts[1].take(2).padEnd(2, '0').toLongOrNull() ?: 0L
+        val safeScale = minorUnit.coerceIn(0, 4)
+        var factor = 1L
+        repeat(safeScale) { factor *= 10L }
+        val decimalPart = if (parts.size > 1 && safeScale > 0) {
+            parts[1].take(safeScale).padEnd(safeScale, '0').toLongOrNull() ?: 0L
         } else 0L
-        return integerPart * 100L + decimalPart
+        val absMinor = integerPart * factor + decimalPart
+        return if (isNeg) -absMinor else absMinor
     }
 }

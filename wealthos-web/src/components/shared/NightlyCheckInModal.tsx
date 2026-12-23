@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useData } from '../../hooks/useData';
 import { useAuth } from '../../hooks/useAuth';
 import { formatMoney } from '../../types';
@@ -83,10 +83,21 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
     }, 1200);
   };
 
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
         className="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Nightly financial check-in"
         onClick={e => e.stopPropagation()}
         style={{
           maxWidth: 620,
@@ -123,7 +134,7 @@ export function NightlyCheckInModal({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="btn-ghost" style={{ padding: 6, borderRadius: '50%' }}>
+          <button type="button" onClick={onClose} aria-label="Close modal" className="btn-ghost" style={{ padding: 6, borderRadius: '50%' }}>
             <X size={18} />
           </button>
         </div>

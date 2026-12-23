@@ -40,7 +40,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${SUPABASE_DB_URL:-}" ] || [ -z "${SUPABASE_DB_PASSWORD:-}" ]; then
-            echo "::warning::SUPABASE_DB_URL or SUPABASE_DB_PASSWORD secret is not set in GitHub repository secrets. Skipping automated CI database migration. Apply SQL migrations directly via the Supabase Dashboard SQL Editor."
+            echo "::warning::SUPABASE_DB_URL or SUPABASE_DB_PASSWORD secret is not set. Automated CI database migration was SKIPPED (not applied). Apply supabase/migrations/*.sql directly or configure secrets."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              echo "⚠️ **Supabase Migration SKIPPED** — \`SUPABASE_DB_URL\` / \`SUPABASE_DB_PASSWORD\` secrets are not configured. Production database schema was NOT modified by this run." >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
           ./gradlew --no-daemon flywayMigrate

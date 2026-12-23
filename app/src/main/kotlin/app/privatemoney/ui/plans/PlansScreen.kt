@@ -103,7 +103,13 @@ private fun PlansSetupScreen(
     currency: Currency,
     onSave: (Long, BudgetSplit) -> Unit,
 ) {
-    var incomeStr by remember { mutableStateOf(if (initialIncome > 0) (initialIncome / 100).toString() else "") }
+    var incomeStr by remember {
+        mutableStateOf(
+            if (initialIncome > 0L) {
+                java.math.BigDecimal.valueOf(initialIncome, currency.minorUnit).stripTrailingZeros().toPlainString()
+            } else "",
+        )
+    }
     var needsStr by remember { mutableStateOf(initialSplit.needsPct.toString()) }
     var wantsStr by remember { mutableStateOf(initialSplit.wantsPct.toString()) }
     var savingsStr by remember { mutableStateOf(initialSplit.savingsPct.toString()) }

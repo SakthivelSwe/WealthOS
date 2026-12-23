@@ -25,6 +25,7 @@ data class AccountEntity(
     @androidx.room.ColumnInfo(defaultValue = "0") val monthlyEmiPaise: Long = 0L,
     @androidx.room.ColumnInfo(defaultValue = "0") val outstandingPaise: Long = 0L,
     @androidx.room.ColumnInfo(defaultValue = "0") val isBnpl: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val deletedAt: Long? = null,
 )
 
 @Entity(tableName = "category", indices = [Index("parentId")])
@@ -38,6 +39,9 @@ data class CategoryEntity(
     val color: Long,
     val archived: Boolean,
     val sortOrder: Int,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val budgetLimitMinor: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val updatedAt: Long = 0L,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val deletedAt: Long? = null,
 )
 
 @Entity(
@@ -105,6 +109,8 @@ data class SalaryCycleEntity(
     val netWorthSnapshotPaise: Long? = null,
     val checklistStateJson: String = "{}",
     val createdAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "0") val updatedAt: Long = 0L,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val deletedAt: Long? = null,
 )
 
 @Entity(
@@ -132,6 +138,7 @@ data class GoalEntity(
     val archived: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val deletedAt: Long? = null,
 )
 
 @Entity(tableName = "debt")
@@ -146,6 +153,7 @@ data class DebtEntity(
     val archived: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val deletedAt: Long? = null,
 )
 
 @Entity(tableName = "chit_fund")
@@ -159,6 +167,7 @@ data class ChitFundEntity(
     val active: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val deletedAt: Long? = null,
 )
 
 @Entity(tableName = "recurring_txn")
@@ -176,6 +185,13 @@ data class RecurringTxnEntity(
     val createdAt: Long,
     val updatedAt: Long,
     @androidx.room.ColumnInfo(defaultValue = "0") val autoPost: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val renewalDate: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "3") val reminderDaysBefore: Int = 3,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val cancellationNotes: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val lastAmountMinor: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'[]'") val priceHistoryJson: String = "[]",
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val deletedAt: Long? = null,
 )
 
 @Entity(
@@ -195,5 +211,48 @@ data class AppNotificationEntity(
     val payload: String? = null,
     val read: Boolean = false,
     val createdAt: Long,
+)
+
+@Entity(
+    tableName = "user_net_worth_valuations",
+    indices = [Index("valuationDate"), Index("assetKind")],
+)
+data class NetWorthValuationEntity(
+    @PrimaryKey val id: String,
+    val accountId: String? = null,
+    val assetLabel: String,
+    val assetKind: String = "INVESTMENT",
+    val valuationMinor: Long = 0L,
+    val currency: String = "INR",
+    val valuationDate: String,
+    val fxRateBps: Long? = null,
+    val notes: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
+)
+
+@Entity(
+    tableName = "user_reconciliation_sessions",
+    indices = [Index("accountId"), Index("statementEndDate")],
+)
+data class ReconciliationSessionEntity(
+    @PrimaryKey val id: String,
+    val accountId: String,
+    val currency: String = "INR",
+    val statementStartDate: String,
+    val statementEndDate: String,
+    val openingBalanceMinor: Long = 0L,
+    val statementClosingMinor: Long = 0L,
+    val ledgerClosingMinor: Long = 0L,
+    val status: String = "UNRECONCILED",
+    val matchedCount: Int = 0,
+    val unmatchedCount: Int = 0,
+    val duplicateCount: Int = 0,
+    val importBatchId: String? = null,
+    val notes: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
 )
 

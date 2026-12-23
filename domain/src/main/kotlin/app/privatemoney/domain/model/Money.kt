@@ -15,10 +15,11 @@ data class Currency(val code: String, val minorUnit: Int) {
         val EUR = Currency("EUR", 2)
         val GBP = Currency("GBP", 2)
         val JPY = Currency("JPY", 0)
+        val KWD = Currency("KWD", 3)
 
         val SUPPORTED: List<Currency> = listOf(INR, USD, EUR, GBP)
 
-        fun fromCode(code: String?): Currency? = (SUPPORTED + JPY).firstOrNull { it.code == code }
+        fun fromCode(code: String?): Currency? = (SUPPORTED + JPY + KWD).firstOrNull { it.code == code }
     }
 }
 

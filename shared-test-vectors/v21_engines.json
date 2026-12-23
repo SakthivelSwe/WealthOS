@@ -1,0 +1,75 @@
+{
+  "cashFlowScenario": {
+    "todayYmd": "2026-12-23",
+    "horizonDays": 90,
+    "currency": "INR",
+    "openingLiquidBalanceMinor": 5000000,
+    "expectedSalaryMonthlyMinor": 8000000,
+    "salaryDayOfMonth": 1,
+    "recurringRules": [
+      {
+        "id": "r1",
+        "title": "Apartment Rent",
+        "type": "EXPENSE",
+        "amountMinor": 2500000,
+        "currency": "INR",
+        "accountId": "a1",
+        "frequency": "MONTHLY",
+        "nextRunDate": "2027-01-05"
+      }
+    ],
+    "debts": [
+      {
+        "id": "d1",
+        "name": "Car Loan",
+        "monthlyEmiMinor": 1200000,
+        "currency": "INR",
+        "dueDayOfMonth": 10
+      }
+    ],
+    "eventObligations": [
+      {
+        "id": "ev1",
+        "title": "Mandapam Second Installment",
+        "remainingPayableMinor": 5000000,
+        "currency": "INR",
+        "dueDate": "2027-02-15",
+        "isPlannedOnly": false
+      }
+    ],
+    "expectedExpectedIncomeMinor": 24000000,
+    "expectedExpectedExpenseMinor": 16100000,
+    "expectedExpectedClosingMinor": 12900000,
+    "expectedConservativeIncomeMinor": 21600000,
+    "expectedConservativeExpenseMinor": 16850000,
+    "expectedConservativeClosingMinor": 9750000,
+    "expectedOptimisticIncomeMinor": 25200000,
+    "expectedOptimisticExpenseMinor": 15350000
+  },
+  "subscriptionNormalizedCosts": [
+    { "amountMinor": 120000, "frequency": "YEARLY", "expectedMonthlyMinor": 10000, "expectedAnnualMinor": 120000 },
+    { "amountMinor": 30000, "frequency": "QUARTERLY", "expectedMonthlyMinor": 10000, "expectedAnnualMinor": 120000 },
+    { "amountMinor": 10000, "frequency": "WEEKLY", "expectedMonthlyMinor": 43333, "expectedAnnualMinor": 520000 }
+  ],
+  "netWorthScenario": {
+    "accounts": [
+      { "id": "a_bank", "name": "HDFC Bank", "type": "BANK", "currency": "INR", "balanceMinor": 15000000, "includeInNetWorth": true },
+      { "id": "a_cc", "name": "Axis Card", "type": "CREDIT_CARD", "currency": "INR", "balanceMinor": -2000000, "includeInNetWorth": true },
+      { "id": "a_loan", "name": "Car Loan", "type": "LOAN", "currency": "INR", "balanceMinor": -10000000, "includeInNetWorth": true },
+      { "id": "a_jpy", "name": "Tokyo Wallet", "type": "CASH", "currency": "JPY", "balanceMinor": 50000, "includeInNetWorth": true },
+      { "id": "a_kwd", "name": "Kuwait Bank", "type": "BANK", "currency": "KWD", "balanceMinor": 1250500, "includeInNetWorth": true }
+    ],
+    "debts": [
+      { "id": "d_dup", "name": "Car Loan", "currency": "INR", "currentBalanceMinor": 10000000, "linkedAccountId": "a_loan" },
+      { "id": "d_edu", "name": "Education Loan", "currency": "INR", "currentBalanceMinor": 5000000, "linkedAccountId": null }
+    ],
+    "valuations": [
+      { "id": "v_mf", "accountId": null, "assetLabel": "Index Mutual Fund", "assetKind": "INVESTMENT", "valuationMinor": 8000000, "currency": "INR", "valuationDate": "2026-12-22" }
+    ],
+    "expectedInrAssetsMinor": 23000000,
+    "expectedInrLiabilitiesMinor": 17000000,
+    "expectedInrNetWorthMinor": 6000000,
+    "expectedJpyNetWorthMinor": 50000,
+    "expectedKwdNetWorthMinor": 1250500
+  }
+}

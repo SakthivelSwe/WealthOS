@@ -21,6 +21,8 @@ import type {
   Mandate,
   MerchantRule,
   MonthlyPlan,
+  NetWorthValuation,
+  ReconciliationSession,
   RecurringTransaction,
   SalaryCycle,
   SinkingFund,
@@ -117,6 +119,8 @@ export interface NormalizedBackupCollections {
   lifeEventFundingScenarios: LifeEventFundingScenario[];
   lifeEventLoanOffers: LifeEventLoanOffer[];
   lifeEventAttachments: LifeEventAttachment[];
+  netWorthValuations: NetWorthValuation[];
+  reconciliationSessions: ReconciliationSession[];
 }
 
 export function normalizeBackupPayloadToDb(data: any, userId: string): NormalizedBackupCollections {
@@ -249,6 +253,16 @@ export function normalizeBackupPayloadToDb(data: any, userId: string): Normalize
     active: Boolean(r.active ?? true),
     created_at: Number(r.created_at ?? r.createdAt ?? now),
     updated_at: Number(r.updated_at ?? r.updatedAt ?? now),
+    auto_post: Boolean(r.auto_post ?? r.autoPost ?? false),
+    renewal_date: r.renewal_date ?? r.renewalDate ?? null,
+    reminder_days_before: Number(r.reminder_days_before ?? r.reminderDaysBefore ?? 3),
+    cancellation_notes: r.cancellation_notes ?? r.cancellationNotes ?? null,
+    archived: Boolean(r.archived ?? false),
+    last_amount_minor: r.last_amount_minor ?? r.lastAmountMinor ?? null,
+    price_history: Array.isArray(r.price_history)
+      ? r.price_history
+      : (typeof r.priceHistory === 'string' ? (() => { try { return JSON.parse(r.priceHistory); } catch { return []; } })() : []),
+    deleted_at: r.deleted_at ?? r.deletedAt ?? null,
   }));
 
   const budgets: Budget[] = (data?.budgets || []).map((b: any) => ({
@@ -486,6 +500,43 @@ export function normalizeBackupPayloadToDb(data: any, userId: string): Normalize
     deleted_at: a.deleted_at ?? a.deletedAt ?? null,
   }));
 
+  const netWorthValuations: NetWorthValuation[] = (data?.net_worth_valuations || data?.netWorthValuations || []).map((v: any) => ({
+    id: String(v.id),
+    user_id: userId,
+    account_id: v.account_id ?? v.accountId ?? null,
+    asset_label: String(v.asset_label ?? v.assetLabel ?? 'Asset'),
+    asset_kind: v.asset_kind ?? v.assetKind ?? 'INVESTMENT',
+    valuation_minor: Number(v.valuation_minor ?? v.valuationMinor ?? 0),
+    currency: v.currency || 'INR',
+    valuation_date: String(v.valuation_date ?? v.valuationDate ?? today),
+    fx_rate_bps: v.fx_rate_bps ?? v.fxRateBps ?? null,
+    notes: v.notes ?? null,
+    created_at: Number(v.created_at ?? v.createdAt ?? now),
+    updated_at: Number(v.updated_at ?? v.updatedAt ?? now),
+    deleted_at: v.deleted_at ?? v.deletedAt ?? null,
+  }));
+
+  const reconciliationSessions: ReconciliationSession[] = (data?.reconciliation_sessions || data?.reconciliationSessions || []).map((s: any) => ({
+    id: String(s.id),
+    user_id: userId,
+    account_id: String(s.account_id ?? s.accountId ?? ''),
+    currency: s.currency || 'INR',
+    statement_start_date: String(s.statement_start_date ?? s.statementStartDate ?? today),
+    statement_end_date: String(s.statement_end_date ?? s.statementEndDate ?? today),
+    opening_balance_minor: Number(s.opening_balance_minor ?? s.openingBalanceMinor ?? 0),
+    statement_closing_minor: Number(s.statement_closing_minor ?? s.statementClosingMinor ?? 0),
+    ledger_closing_minor: Number(s.ledger_closing_minor ?? s.ledgerClosingMinor ?? 0),
+    status: s.status || 'UNRECONCILED',
+    matched_count: Number(s.matched_count ?? s.matchedCount ?? 0),
+    unmatched_count: Number(s.unmatched_count ?? s.unmatchedCount ?? 0),
+    duplicate_count: Number(s.duplicate_count ?? s.duplicateCount ?? 0),
+    import_batch_id: s.import_batch_id ?? s.importBatchId ?? null,
+    notes: s.notes ?? null,
+    created_at: Number(s.created_at ?? s.createdAt ?? now),
+    updated_at: Number(s.updated_at ?? s.updatedAt ?? now),
+    deleted_at: s.deleted_at ?? s.deletedAt ?? null,
+  }));
+
   return {
     accounts,
     categories,
@@ -515,5 +566,7 @@ export function normalizeBackupPayloadToDb(data: any, userId: string): Normalize
     lifeEventFundingScenarios,
     lifeEventLoanOffers,
     lifeEventAttachments,
+    netWorthValuations,
+    reconciliationSessions,
   };
 }

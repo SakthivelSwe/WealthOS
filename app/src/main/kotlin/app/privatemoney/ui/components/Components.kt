@@ -92,6 +92,7 @@ fun MoneyText(
         color = color,
         style = style,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

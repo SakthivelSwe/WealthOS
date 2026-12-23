@@ -493,6 +493,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Fallback when delete-account Edge Function is not yet deployed on older environments
         const failedTables: string[] = [];
         const tables = [
+          'user_reconciliation_sessions',
+          'user_net_worth_valuations',
+          'life_event_attachments',
+          'life_event_loan_offers',
+          'life_event_funding_scenarios',
+          'life_event_savings_allocations',
+          'life_event_contributions',
+          'life_event_payments',
+          'life_event_expenses',
+          'life_event_vendors',
+          'life_event_category_budgets',
+          'life_event_categories',
+          'life_event_dates',
+          'life_events',
           'mandates',
           'merchant_rules',
           'sinking_funds',
@@ -518,8 +532,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         for (const table of tables) {
           try {
-            const col = table === 'profiles' ? 'id' : 'user_id';
-            const { error } = await supabase.from(table).delete().eq(col, userId);
+            const { error } = await supabase.from(table).delete().eq('user_id', userId);
             if (error) {
               const isMissing =
                 error.code === 'PGRST205' ||
@@ -540,29 +553,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        try {
-          let offset = 0;
-          while (true) {
-            const { data: files, error: listErr } = await supabase.storage.from('backups').list(userId, { limit: 1000, offset });
-            if (listErr) {
-              const isBucketNotFound = listErr.message?.toLowerCase().includes('bucket not found') || (listErr as any).statusCode === 404;
-              if (!isBucketNotFound) {
-                failedTables.push(`storage/backups/list (${listErr.message})`);
+        for (const bucketName of ['backups', 'event-attachments']) {
+          try {
+            const stack: string[] = [userId];
+            while (stack.length > 0) {
+              const prefix = stack.pop()!;
+              let offset = 0;
+              while (true) {
+                const { data: files, error: listErr } = await supabase.storage.from(bucketName).list(prefix, { limit: 1000, offset });
+                if (listErr) {
+                  const isBucketNotFound = listErr.message?.toLowerCase().includes('bucket not found') || (listErr as any).statusCode === 404;
+                  if (!isBucketNotFound) {
+                    failedTables.push(`storage/${bucketName}/list (${listErr.message})`);
+                  }
+                  break;
+                }
+                if (!files || files.length === 0) break;
+                const filePaths: string[] = [];
+                for (const f of files) {
+                  const fullPath = `${prefix}/${f.name}`;
+                  if (f.id === null) stack.push(fullPath);
+                  else filePaths.push(fullPath);
+                }
+                if (filePaths.length > 0) {
+                  const { error: storageErr } = await supabase.storage.from(bucketName).remove(filePaths);
+                  if (storageErr) {
+                    failedTables.push(`storage/${bucketName}/remove (${storageErr.message})`);
+                    break;
+                  }
+                }
+                if (files.length < 1000) break;
+                offset += files.length;
               }
-              break;
             }
-            if (!files || files.length === 0) break;
-            const paths = files.map(f => `${userId}/${f.name}`);
-            const { error: storageErr } = await supabase.storage.from('backups').remove(paths);
-            if (storageErr) {
-              failedTables.push(`storage/backups/remove (${storageErr.message})`);
-              break;
-            }
-            if (files.length < 1000) break;
-            offset += files.length;
+          } catch (storageErr: any) {
+            failedTables.push(`storage/${bucketName} (${storageErr?.message || 'unexpected error'})`);
           }
-        } catch (storageErr: any) {
-          failedTables.push(`storage/backups (${storageErr?.message || 'unexpected error'})`);
         }
 
         if (failedTables.length > 0) {

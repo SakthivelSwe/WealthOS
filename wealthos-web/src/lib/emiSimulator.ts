@@ -383,10 +383,12 @@ export function evaluateEmiAffordability(
   baselinePaise: number,
   liquidEmergencyPaise: number
 ): EmiAffordabilityCheck {
-  const passesOneSeventh = emiPaise * 7 <= salaryPaise;
-  const passesThirtyPercent = emiPaise * 100 <= salaryPaise * 30;
+  const eBig = BigInt(Math.trunc(emiPaise));
+  const sBig = BigInt(Math.trunc(salaryPaise));
+  const passesOneSeventh = eBig * 7n <= sBig;
+  const passesThirtyPercent = eBig * 100n <= sBig * 30n;
 
-  const ratioBps = salaryPaise > 0 ? Math.floor((emiPaise * 1000) / salaryPaise) : 0;
+  const ratioBps = sBig > 0n ? Number((eBig * 1000n) / sBig) : 0;
   const whole = Math.floor(ratioBps / 10);
   const dec = ratioBps % 10;
   const emiToIncomeStr = `${whole}.${dec}%`;

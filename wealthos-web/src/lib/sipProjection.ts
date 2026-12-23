@@ -36,10 +36,10 @@ export function sipMonthsToTarget(
   let balance = 0;
 
   for (let m = 1; m <= capMonths; m++) {
-    balance = roundHalfUp((balance + currentSip) * (1200 + annualReturnPct), 1200);
+    balance = roundHalfUp(BigInt(Math.trunc(balance + currentSip)) * BigInt(1200 + Math.trunc(annualReturnPct)), 1200n);
     if (balance >= targetPaise) return m;
     if (m % 12 === 0) {
-      currentSip = roundHalfUp(currentSip * (100 + annualStepUpPct), 100);
+      currentSip = roundHalfUp(BigInt(Math.trunc(currentSip)) * BigInt(100 + Math.trunc(annualStepUpPct)), 100n);
     }
   }
 
@@ -65,8 +65,8 @@ export function projectSipTrajectory(
 
   for (let m = 1; m <= months; m++) {
     cumulativeInvested += sipExpected;
-    balExpected = roundHalfUp((balExpected + sipExpected) * (1200 + expectedReturnPct), 1200);
-    balSafety = roundHalfUp((balSafety + sipSafety) * (1200 + marginOfSafetyReturnPct), 1200);
+    balExpected = roundHalfUp(BigInt(Math.trunc(balExpected + sipExpected)) * BigInt(1200 + Math.trunc(expectedReturnPct)), 1200n);
+    balSafety = roundHalfUp(BigInt(Math.trunc(balSafety + sipSafety)) * BigInt(1200 + Math.trunc(marginOfSafetyReturnPct)), 1200n);
 
     points.push({
       month: m,
@@ -76,8 +76,8 @@ export function projectSipTrajectory(
     });
 
     if (m % 12 === 0) {
-      sipExpected = roundHalfUp(sipExpected * (100 + annualStepUpPct), 100);
-      sipSafety = roundHalfUp(sipSafety * (100 + annualStepUpPct), 100);
+      sipExpected = roundHalfUp(BigInt(Math.trunc(sipExpected)) * BigInt(100 + Math.trunc(annualStepUpPct)), 100n);
+      sipSafety = roundHalfUp(BigInt(Math.trunc(sipSafety)) * BigInt(100 + Math.trunc(annualStepUpPct)), 100n);
     }
   }
 

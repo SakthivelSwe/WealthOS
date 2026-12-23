@@ -63,13 +63,17 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
       }
       const txnId = 'txn_' + Date.now();
 
+      const resolvedCategoryId = type !== 'TRANSFER'
+        ? (categoryId || (type === 'INCOME' ? 'cat_income_other' : 'cat_other'))
+        : null;
+
       const journalEntries = [];
       if (type === 'EXPENSE') {
         journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: -amountMinor });
-        journalEntries.push({ txn_id: txnId, account_id: null, category_id: categoryId || null, amount_minor: amountMinor });
+        journalEntries.push({ txn_id: txnId, account_id: null, category_id: resolvedCategoryId, amount_minor: amountMinor });
       } else if (type === 'INCOME') {
         journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: amountMinor });
-        journalEntries.push({ txn_id: txnId, account_id: null, category_id: categoryId || null, amount_minor: -amountMinor });
+        journalEntries.push({ txn_id: txnId, account_id: null, category_id: resolvedCategoryId, amount_minor: -amountMinor });
       } else if (type === 'TRANSFER') {
         journalEntries.push({ txn_id: txnId, account_id: accountId, category_id: null, amount_minor: -amountMinor });
         journalEntries.push({ txn_id: txnId, account_id: toAccountId, category_id: null, amount_minor: amountMinor });
@@ -84,7 +88,7 @@ export function NewTransactionModal({ onClose }: NewTransactionModalProps) {
         local_time: format(new Date(), 'HH:mm'),
         account_id: accountId,
         to_account_id: type === 'TRANSFER' ? toAccountId : null,
-        category_id: type !== 'TRANSFER' ? (categoryId || null) : null,
+        category_id: resolvedCategoryId,
         merchant: merchant.trim() || null,
         description: description.trim() || null,
         notes: null,

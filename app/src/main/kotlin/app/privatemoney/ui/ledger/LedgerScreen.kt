@@ -186,7 +186,31 @@ fun LedgerRoute(viewModel: LedgerViewModel) {
             }
         }
 
-        if (pagingItems.itemCount == 0 && pagingItems.loadState.refresh is LoadState.NotLoading) {
+        if (pagingItems.loadState.refresh is LoadState.Loading) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Text("Loading transactions...", style = MaterialTheme.typography.bodyMedium, color = finance.muted)
+                }
+            }
+        } else if (pagingItems.loadState.refresh is LoadState.Error) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Unable to load transactions", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { pagingItems.retry() }) {
+                            Text("Retry")
+                        }
+                    }
+                }
+            }
+        } else if (pagingItems.itemCount == 0 && pagingItems.loadState.refresh is LoadState.NotLoading) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(20.dp),
                 contentAlignment = Alignment.Center,

@@ -28,8 +28,10 @@ export interface VitalSigns {
  */
 export function evaluateEmi(emiPaise: number, salaryPaise: number): HealthStatus {
   if (salaryPaise <= 0) return emiPaise === 0 ? 'GREEN' : 'RED';
-  if (emiPaise * 7 <= salaryPaise) return 'GREEN';
-  if (emiPaise * 100 <= salaryPaise * 30) return 'AMBER';
+  const e = BigInt(Math.trunc(emiPaise));
+  const s = BigInt(Math.trunc(salaryPaise));
+  if (e * 7n <= s) return 'GREEN';
+  if (e * 100n <= s * 30n) return 'AMBER';
   return 'RED';
 }
 
@@ -63,9 +65,10 @@ export function evaluateRunway(liquidEmergencyPaise: number, monthlyBaselinePais
  */
 export function calculateEmergencyTiers(targetPaise: number): EmergencyTiers {
   if (targetPaise < 0) throw new Error('Emergency target must be non-negative');
-  const instant = Math.floor((targetPaise * 20) / 100);
-  const autoSweep = Math.floor((targetPaise * 50) / 100);
-  const liquidGold = targetPaise - instant - autoSweep;
+  const t = BigInt(Math.trunc(targetPaise));
+  const instant = Number((t * 20n) / 100n);
+  const autoSweep = Number((t * 50n) / 100n);
+  const liquidGold = Math.trunc(targetPaise) - instant - autoSweep;
   return {
     instantCashPaise: instant,
     autoSweepFdRdPaise: autoSweep,

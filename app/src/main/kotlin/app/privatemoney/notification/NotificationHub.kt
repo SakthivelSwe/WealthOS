@@ -79,11 +79,12 @@ object NotificationHub {
 
     fun sendDailyCheckIn(context: Context, settings: AppSettings) {
         if (isQuietHours(settings)) return
-        sendNightly9PmCheckIn(context)
+        sendNightly9PmCheckIn(context, settings)
     }
 
     /** Nightly Check-in fired precisely at 9:00 PM. */
-    fun sendNightly9PmCheckIn(context: Context) {
+    fun sendNightly9PmCheckIn(context: Context, settings: AppSettings? = null) {
+        if (settings != null && isQuietHours(settings)) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             return
         }
@@ -142,7 +143,8 @@ object NotificationHub {
     }
 
     /** Nightly Financial Wrap-up fired precisely at 10:00 PM. */
-    fun sendNightly10PmWrapUp(context: Context) {
+    fun sendNightly10PmWrapUp(context: Context, settings: AppSettings? = null) {
+        if (settings != null && isQuietHours(settings)) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             return
         }
@@ -237,7 +239,10 @@ object NotificationHub {
         amountMinor: Long,
         currencyCode: String,
         hideSensitive: Boolean,
+        settings: AppSettings? = null,
+        dedupKey: String? = null,
     ) {
+        if (settings != null && isQuietHours(settings)) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             return
         }
@@ -258,9 +263,10 @@ object NotificationHub {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
 
+        val maskDetails = hideSensitive || (settings?.maskAmounts == true)
         val currency = app.privatemoney.domain.model.Currency.fromCode(currencyCode) ?: app.privatemoney.domain.model.Currency.INR
         val moneyStr = app.privatemoney.ui.MoneyFormat.format(amountMinor, currency)
-        val privateText = if (hideSensitive) {
+        val privateText = if (maskDetails) {
             "$description is due today. Tap to review."
         } else {
             "$description ($moneyStr) is due today. Tap to review."
@@ -277,7 +283,62 @@ object NotificationHub {
             .setContentIntent(pendingIntent)
             .build()
 
-        val notifId = 3000 + kotlin.math.abs("$title|$description|$amountMinor".hashCode() % 100000)
+        val keyStr = dedupKey ?: "$title|$description|$amountMinor"
+        val notifId = 3000 + kotlin.math.abs(keyStr.hashCode() % 100000)
+        NotificationManagerCompat.from(context).notify(notifId, notification)
+    }
+
+    /**
+     * Generic privacy-safe alert dispatcher for Budget Overspend, Low-Balance Warnings,
+     * Loan EMIs, and Subscription Renewals. Respects quiet hours & lock-screen masking.
+     */
+    fun sendAlertNotification(
+        context: Context,
+        settings: AppSettings,
+        channelId: String,
+        dedupKey: String,
+        title: String,
+        publicTitle: String,
+        publicText: String,
+        privateDetail: String,
+        actionExtra: String = ACTION_VIEW_PLANS,
+    ) {
+        if (isQuietHours(settings)) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            putExtra(EXTRA_ACTION, actionExtra)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context, 110 + kotlin.math.abs(dedupKey.hashCode() % 200), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val publicNotification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(publicTitle)
+            .setContentText(publicText)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
+        val maskDetails = settings.hideSensitiveNotificationDetails || settings.maskAmounts
+        val bodyText = if (maskDetails) publicText else privateDetail
+
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(bodyText)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicNotification)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        val notifId = 5000 + kotlin.math.abs(dedupKey.hashCode() % 100000)
         NotificationManagerCompat.from(context).notify(notifId, notification)
     }
 
@@ -313,7 +374,7 @@ object NotificationHub {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
 
-        val bodyText = if (settings.maskAmounts) {
+        val bodyText = if (settings.hideSensitiveNotificationDetails || settings.maskAmounts) {
             "Tap to review your upcoming life event plan reminder."
         } else {
             privateDetail

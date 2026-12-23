@@ -241,12 +241,51 @@ class SupabaseAuthService(
         val userId = user.id
         val userEmail = user.email ?: fallbackEmail
         val accessToken = session.accessToken
+        val refreshToken = session.refreshToken
 
         settings.supabaseUserId = userId
         settings.supabaseUserEmail = userEmail
         settings.supabaseAccessToken = accessToken
+        if (refreshToken.isNotBlank()) {
+            settings.supabaseRefreshToken = refreshToken
+        }
 
         return userId
+    }
+
+    /** Refreshes expired Supabase access JWT using the Keystore-wrapped refresh token. */
+    suspend fun refreshSessionIfNeeded(): Boolean = withContext(Dispatchers.IO) {
+        val refreshToken = settings.supabaseRefreshToken?.takeIf { it.isNotBlank() } ?: return@withContext false
+        val baseUrl = settings.supabaseUrl.ifBlank { AppSettings.DEFAULT_SUPABASE_URL }.trimEnd('/')
+        val anonKey = settings.supabaseAnonKey.takeIf { it.isNotBlank() } ?: return@withContext false
+        runCatching {
+            val url = java.net.URL("$baseUrl/auth/v1/token?grant_type=refresh_token")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("apikey", anonKey)
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 12000
+                readTimeout = 12000
+            }
+            try {
+                val payload = org.json.JSONObject().put("refresh_token", refreshToken).toString()
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                if (conn.responseCode !in 200..299) return@withContext false
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = org.json.JSONObject(body)
+                val newAccess = json.optString("access_token")
+                val newRefresh = json.optString("refresh_token")
+                if (newAccess.isBlank()) return@withContext false
+                settings.supabaseAccessToken = newAccess
+                if (newRefresh.isNotBlank()) {
+                    settings.supabaseRefreshToken = newRefresh
+                }
+                true
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(false)
     }
 
     suspend fun signOut(clearLocalVaultDb: app.privatemoney.data.local.AppDatabase? = null): Result<Unit> = withContext(Dispatchers.IO) {

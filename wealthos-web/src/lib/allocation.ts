@@ -114,21 +114,25 @@ export function largestRemainder(
   order: string[]
 ): Record<string, number> {
   const base: Record<string, number> = {};
-  const rem: Record<string, number> = {};
-  let allocated = 0;
+  const rem: Record<string, bigint> = {};
+  const bigTotal = BigInt(Math.trunc(total));
+  let allocated = 0n;
 
   for (const j of order) {
-    const b = bps[j] || 0;
-    base[j] = Math.floor((total * b) / 10000);
-    rem[j] = (total * b) % 10000;
-    allocated += base[j];
+    const b = BigInt(Math.trunc(bps[j] || 0));
+    const prod = bigTotal * b;
+    const part = prod / 10000n;
+    base[j] = Number(part);
+    rem[j] = prod % 10000n;
+    allocated += part;
   }
 
-  const left = total - allocated;
+  const left = Number(bigTotal - allocated);
 
   const sortedJars = [...order].sort((a, b) => {
-    const diff = (rem[b] || 0) - (rem[a] || 0);
-    if (diff !== 0) return diff;
+    const ra = rem[a] ?? 0n;
+    const rb = rem[b] ?? 0n;
+    if (rb !== ra) return rb > ra ? 1 : -1;
     return order.indexOf(a) - order.indexOf(b);
   });
 
@@ -216,8 +220,8 @@ export function allocate(params: AllocationParams): AllocationResult {
     jars[framework.emergencyJar] = 0;
   }
 
-  const totalSavings = framework.savingsJars.reduce((sum, j) => sum + (jars[j] || 0), 0);
-  if (totalSavings * 100 < 7 * S) {
+  const totalSavings = framework.savingsJars.reduce((sum, j) => sum + BigInt(jars[j] || 0), 0n);
+  if (totalSavings * 100n < 7n * BigInt(Math.trunc(S))) {
     flags.push('BELOW_SAVINGS_FLOOR');
   }
 
@@ -225,10 +229,11 @@ export function allocate(params: AllocationParams): AllocationResult {
   let weekly = 0;
   const spendJar = framework.spendJar;
   if (spendJar) {
-    const spendAmount = jars[spendJar] || 0;
-    daily = Math.floor(spendAmount / daysInCycle);
-    weekly = Math.floor((spendAmount * 7) / daysInCycle);
-    if (spendAmount === 0) {
+    const spendAmount = BigInt(jars[spendJar] || 0);
+    const daysBig = BigInt(daysInCycle);
+    daily = Number(spendAmount / daysBig);
+    weekly = Number((spendAmount * 7n) / daysBig);
+    if (spendAmount === 0n) {
       flags.push('SPEND_JAR_EMPTY');
     }
   }

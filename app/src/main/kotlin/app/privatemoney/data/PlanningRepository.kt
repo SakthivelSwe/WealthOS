@@ -99,8 +99,9 @@ class PlanningRepository(private val db: AppDatabase, private val clock: () -> L
         db.chitFundDao().insert(entity)
     }
 
-    // --- Recurring Transactions ---
+    // --- Recurring Transactions & Subscriptions ---
     fun observeRecurringTxns(): Flow<List<RecurringTxnEntity>> = db.recurringTxnDao().observeActive()
+    fun observeAllRecurringTxns(): Flow<List<RecurringTxnEntity>> = db.recurringTxnDao().observeAll()
 
     suspend fun createRecurringTxn(
         type: String,
@@ -112,6 +113,9 @@ class PlanningRepository(private val db: AppDatabase, private val clock: () -> L
         frequency: String,
         nextRunDate: String,
         autoPost: Boolean = false,
+        renewalDate: String? = null,
+        reminderDaysBefore: Int = 3,
+        cancellationNotes: String? = null,
     ) {
         val now = clock()
         val entity = RecurringTxnEntity(
@@ -128,12 +132,41 @@ class PlanningRepository(private val db: AppDatabase, private val clock: () -> L
             createdAt = now,
             updatedAt = now,
             autoPost = autoPost,
+            renewalDate = renewalDate,
+            reminderDaysBefore = reminderDaysBefore,
+            cancellationNotes = cancellationNotes,
         )
         db.recurringTxnDao().insert(entity)
     }
 
+    suspend fun updateRecurringAmount(id: String, newAmountMinor: Long, changeDate: String) {
+        val prev = db.recurringTxnDao().get(id) ?: return
+        val historyArr = runCatching { org.json.JSONArray(prev.priceHistoryJson) }.getOrElse { org.json.JSONArray() }
+        if (prev.amountMinor != newAmountMinor) {
+            historyArr.put(
+                org.json.JSONObject().apply {
+                    put("date", changeDate)
+                    put("oldMinor", prev.amountMinor)
+                    put("newMinor", newAmountMinor)
+                }
+            )
+        }
+        db.recurringTxnDao().insert(
+            prev.copy(
+                lastAmountMinor = if (prev.amountMinor != newAmountMinor) prev.amountMinor else prev.lastAmountMinor,
+                amountMinor = newAmountMinor,
+                priceHistoryJson = historyArr.toString(),
+                updatedAt = clock(),
+            )
+        )
+    }
+
     suspend fun setRecurringTxnActive(id: String, active: Boolean) {
         db.recurringTxnDao().setActive(id, active, clock())
+    }
+
+    suspend fun setRecurringTxnArchived(id: String, archived: Boolean) {
+        db.recurringTxnDao().setArchived(id, archived, clock())
     }
 
     suspend fun skipRecurringTxnOnce(id: String) {
@@ -149,7 +182,31 @@ class PlanningRepository(private val db: AppDatabase, private val clock: () -> L
     }
 
     suspend fun deleteRecurringTxn(id: String) {
-        db.recurringTxnDao().delete(id)
+        db.recurringTxnDao().softDelete(id, clock())
+    }
+
+    // --- Net Worth Manual Asset & Investment Valuations ---
+    fun observeNetWorthValuations(): Flow<List<app.privatemoney.data.local.NetWorthValuationEntity>> =
+        db.netWorthValuationDao().observeActive()
+
+    suspend fun upsertNetWorthValuation(valuation: app.privatemoney.data.local.NetWorthValuationEntity) {
+        db.netWorthValuationDao().upsert(valuation.copy(updatedAt = clock()))
+    }
+
+    suspend fun deleteNetWorthValuation(id: String) {
+        db.netWorthValuationDao().softDelete(id, clock())
+    }
+
+    // --- Bank Reconciliation Sessions ---
+    fun observeReconciliationSessions(): Flow<List<app.privatemoney.data.local.ReconciliationSessionEntity>> =
+        db.reconciliationSessionDao().observeActive()
+
+    suspend fun upsertReconciliationSession(session: app.privatemoney.data.local.ReconciliationSessionEntity) {
+        db.reconciliationSessionDao().upsert(session.copy(updatedAt = clock()))
+    }
+
+    suspend fun deleteReconciliationSession(id: String) {
+        db.reconciliationSessionDao().softDelete(id, clock())
     }
 
     // --- Salary Cycles (§4.5, §5.4) ---

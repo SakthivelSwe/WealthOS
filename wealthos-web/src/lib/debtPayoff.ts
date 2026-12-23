@@ -55,7 +55,7 @@ export function payoff(
 
   // First month interest guard: budget must exceed first month interest
   const initialMonthInterest = ls.reduce(
-    (acc, l) => acc + roundHalfUp(l.bal * l.rate, 120000),
+    (acc, l) => acc + roundHalfUp(BigInt(Math.trunc(l.bal)) * BigInt(Math.trunc(l.rate)), 120000n),
     0
   );
 
@@ -80,7 +80,7 @@ export function payoff(
     // 1. Accrue interest on open loans
     for (const l of ls) {
       if (l.bal > 0) {
-        const i = roundHalfUp(l.bal * l.rate, 120000);
+        const i = roundHalfUp(BigInt(Math.trunc(l.bal)) * BigInt(Math.trunc(l.rate)), 120000n);
         l.bal += i;
         totalInterest += i;
       }
