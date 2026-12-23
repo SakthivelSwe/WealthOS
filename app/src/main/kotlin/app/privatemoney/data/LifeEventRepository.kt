@@ -99,7 +99,7 @@ class LifeEventRepository(
         val existing = dao.getAllCategoryBudgetsForBackup().firstOrNull { it.eventId == eventId && it.categoryId == categoryId }
         dao.upsertCategoryBudget(
             LifeEventCategoryBudgetEntity(
-                id = existing?.id ?: ("lecb_" + UUID.randomUUID().toString().replace("-", "").take(16)),
+                id = existing?.id ?: "lecb_${eventId}_${categoryId}",
                 eventId = eventId,
                 categoryId = categoryId,
                 allocatedMinor = allocatedMinor,
@@ -177,6 +177,9 @@ class LifeEventRepository(
             if (!accountId.isNullOrBlank()) {
                 val acct = db.accountDao().get(accountId)
                 if (acct != null) {
+                    require(acct.currency.equals(event.currency, ignoreCase = true)) {
+                        "Currency mismatch: account '${acct.name}' is ${acct.currency}, event '${event.name}' is ${event.currency}"
+                    }
                     val txnId = "txn_le_" + UUID.randomUUID().toString().replace("-", "").take(16)
                     val cur = Currency.fromCode(acct.currency) ?: Currency.INR
                     val txnType = if (kind == EventPaymentKind.REFUND) TransactionType.INCOME else TransactionType.EXPENSE
@@ -277,9 +280,18 @@ class LifeEventRepository(
         db.withTransaction {
             val prev = dao.getContribution(contribution.id)
             var txnId = contribution.txnId
-            if (!depositToAccountId.isNullOrBlank() && contribution.receivedMinor > 0L && txnId.isNullOrBlank()) {
-                val acct = db.accountDao().get(depositToAccountId)
+            if (prev != null && !prev.txnId.isNullOrBlank() && prev.receivedMinor != contribution.receivedMinor) {
+                // Reconcile if received amount changed
+                db.ledgerDao().softDelete(prev.txnId, now)
+                txnId = null
+            }
+            val targetAcctId = depositToAccountId ?: contribution.accountId
+            if (!targetAcctId.isNullOrBlank() && contribution.receivedMinor > 0L && txnId.isNullOrBlank()) {
+                val acct = db.accountDao().get(targetAcctId)
                 if (acct != null) {
+                    require(acct.currency.equals(event.currency, ignoreCase = true)) {
+                        "Currency mismatch: account '${acct.name}' is ${acct.currency}, event '${event.name}' is ${event.currency}"
+                    }
                     val newTxnId = "txn_lec_" + UUID.randomUUID().toString().replace("-", "").take(16)
                     val cur = Currency.fromCode(acct.currency) ?: Currency.INR
                     val draft = TransactionDraft(
@@ -321,13 +333,9 @@ class LifeEventRepository(
                     )
                     txnId = newTxnId
                 }
-            } else if (prev != null && !prev.txnId.isNullOrBlank() && prev.receivedMinor != contribution.receivedMinor) {
-                // Reconcile if received amount changed
-                db.ledgerDao().softDelete(prev.txnId, now)
-                txnId = null
             }
 
-            dao.upsertContribution(contribution.copy(txnId = txnId, accountId = depositToAccountId ?: contribution.accountId, updatedAt = now))
+            dao.upsertContribution(contribution.copy(txnId = txnId, accountId = targetAcctId, updatedAt = now))
         }
     }
 
@@ -361,7 +369,10 @@ class LifeEventRepository(
             ) {
                 val src = db.accountDao().get(allocation.fromAccountId)
                 val dst = db.accountDao().get(allocation.toAccountId)
-                if (src != null && dst != null && src.currency.equals(dst.currency, ignoreCase = true)) {
+                if (src != null && dst != null) {
+                    require(src.currency.equals(dst.currency, ignoreCase = true) && src.currency.equals(event.currency, ignoreCase = true)) {
+                        "Currency mismatch: internal savings transfer accounts (${src.currency}/${dst.currency}) must match event (${event.currency})"
+                    }
                     val newTxnId = "txn_les_" + UUID.randomUUID().toString().replace("-", "").take(16)
                     val cur = Currency.fromCode(src.currency) ?: Currency.INR
                     val draft = TransactionDraft(
@@ -411,7 +422,21 @@ class LifeEventRepository(
         }
     }
 
-    suspend fun deleteSavingsAllocation(id: String) = dao.softDeleteSavingsAllocation(id, clock())
+    suspend fun deleteSavingsAllocation(id: String) {
+        val now = clock()
+        db.withTransaction {
+            val prev = dao.getAllSavingsAllocationsForBackup().firstOrNull { it.id == id && it.deletedAt == null }
+            if (prev != null) {
+                if (!prev.txnId.isNullOrBlank()) {
+                    db.ledgerDao().softDelete(prev.txnId, now)
+                }
+                if (!prev.goalId.isNullOrBlank() && prev.actualSavedMinor > 0L) {
+                    db.goalDao().addContribution(prev.goalId, -prev.actualSavedMinor, now)
+                }
+            }
+            dao.softDeleteSavingsAllocation(id, now)
+        }
+    }
     suspend fun upsertFundingScenario(scenario: LifeEventFundingScenarioEntity) = dao.upsertFundingScenario(scenario.copy(updatedAt = clock()))
     suspend fun deleteFundingScenario(id: String) = dao.softDeleteFundingScenario(id, clock())
     suspend fun upsertLoanOffer(offer: LifeEventLoanOfferEntity) = dao.upsertLoanOffer(offer.copy(updatedAt = clock()))

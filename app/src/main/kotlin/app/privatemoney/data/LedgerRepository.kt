@@ -22,6 +22,15 @@ data class TransactionDetails(
     val needWant: String? = null,
     val imported: Boolean = false,
     val source: String = "MANUAL",
+    val jarBucket: String? = null,
+    val spendEmotionTag: String? = null,
+    val paymentRail: String? = null,
+    val rrn: String? = null,
+    val counterpartyName: String? = null,
+    val vpa: String? = null,
+    val importBatchId: String? = null,
+    val userOverridden: Boolean = false,
+    val isRecurringMandate: Boolean = false,
 )
 
 class LedgerRepository(private val db: AppDatabase, private val clock: () -> Long = System::currentTimeMillis) {
@@ -72,6 +81,15 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
                     createdAt = now,
                     updatedAt = now,
                     deletedAt = null,
+                    jarBucket = details.jarBucket,
+                    spendEmotionTag = details.spendEmotionTag,
+                    paymentRail = details.paymentRail,
+                    rrn = details.rrn,
+                    counterpartyName = details.counterpartyName,
+                    vpa = details.vpa,
+                    importBatchId = details.importBatchId,
+                    userOverridden = details.userOverridden,
+                    isRecurringMandate = details.isRecurringMandate,
                 ),
             )
             dao.insertEntries(legs.map { JournalEntryEntity(txnId = it.txnId, accountId = it.accountId, categoryId = it.categoryId, amountMinor = it.amountMinor) })
@@ -91,6 +109,21 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
         check(JournalPosting.isBalanced(legs)) { "Unbalanced journal" }
         val now = clock()
         db.withTransaction {
+            val acctDao = db.accountDao()
+            val src = acctDao.get(newDraft.accountId)
+            if (src != null) {
+                require(src.currency.equals(newDraft.currency.code, ignoreCase = true)) {
+                    "Currency mismatch: account '${src.name}' is ${src.currency}, transaction is ${newDraft.currency.code}"
+                }
+            }
+            if (newDraft.toAccountId != null) {
+                val dst = acctDao.get(newDraft.toAccountId!!)
+                if (dst != null) {
+                    require(dst.currency.equals(newDraft.currency.code, ignoreCase = true)) {
+                        "Currency mismatch: destination account '${dst.name}' is ${dst.currency}, transaction is ${newDraft.currency.code}"
+                    }
+                }
+            }
             val dao = db.ledgerDao()
             val deleted = dao.softDelete(oldId, now)
             check(deleted > 0) { "Transaction $oldId not found or already deleted" }
@@ -115,6 +148,15 @@ class LedgerRepository(private val db: AppDatabase, private val clock: () -> Lon
                     createdAt = now,
                     updatedAt = now,
                     deletedAt = null,
+                    jarBucket = newDetails.jarBucket,
+                    spendEmotionTag = newDetails.spendEmotionTag,
+                    paymentRail = newDetails.paymentRail,
+                    rrn = newDetails.rrn,
+                    counterpartyName = newDetails.counterpartyName,
+                    vpa = newDetails.vpa,
+                    importBatchId = newDetails.importBatchId,
+                    userOverridden = newDetails.userOverridden,
+                    isRecurringMandate = newDetails.isRecurringMandate,
                 ),
             )
             dao.insertEntries(legs.map { JournalEntryEntity(txnId = it.txnId, accountId = it.accountId, categoryId = it.categoryId, amountMinor = it.amountMinor) })

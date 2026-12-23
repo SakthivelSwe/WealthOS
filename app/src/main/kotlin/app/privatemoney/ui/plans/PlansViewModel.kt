@@ -120,6 +120,12 @@ class PlansViewModel(
             )
         } else emptyList()
 
+        val curCode = settings.currency.code
+        val matchingGoals = pData.goals.filter { it.currency.equals(curCode, ignoreCase = true) }
+        val matchingDebts = pData.debts.filter { it.currency.equals(curCode, ignoreCase = true) }
+        val matchingChits = pData.chitFunds.filter { it.currency.equals(curCode, ignoreCase = true) }
+        val matchingRecurring = pData.recurringTxns.filter { it.currency.equals(curCode, ignoreCase = true) }
+
         val latestCycle = pData.cycles.maxByOrNull { it.cycleStartDate }
         val effectiveSalary = latestCycle?.salaryPaise ?: (if (actualIncome > 0) actualIncome else income)
         val allocResult = if (effectiveSalary > 0) {
@@ -133,7 +139,7 @@ class PlansViewModel(
                     salaryPaise = effectiveSalary,
                     framework = fw,
                     baselinePaise = settings.fixedBaselinePaise ?: (income * 55 / 100),
-                    emiPaise = pData.debts.sumOf { it.expectedMonthlyPaymentMinor },
+                    emiPaise = matchingDebts.sumOf { it.expectedMonthlyPaymentMinor },
                     creepLock = settings.lifestyleCreepLock,
                     shiftPlayToLongTerm = settings.playToLongTermShift,
                     daysInCycle = latestCycle?.daysInCycle ?: 30,
@@ -149,10 +155,10 @@ class PlansViewModel(
             isConfigured = income > 0,
             lanes = lanes,
             unclassifiedSpendMinor = unclassifiedSpend,
-            goals = pData.goals,
-            debts = pData.debts,
-            chitFunds = pData.chitFunds,
-            recurringTxns = pData.recurringTxns,
+            goals = matchingGoals,
+            debts = matchingDebts,
+            chitFunds = matchingChits,
+            recurringTxns = matchingRecurring,
             activeCycle = latestCycle,
             allocationResult = allocResult,
             accounts = pData.accounts,

@@ -317,11 +317,17 @@ fun CloudBackupSheet(
             restorePreview?.let { preview ->
                 GlassCard(modifier = Modifier.fillMaxWidth(), borderColor = MaterialTheme.colorScheme.primary) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Restore Preview & Confirmation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("• Accounts to merge: ${preview.accountsToRestore}", style = MaterialTheme.typography.bodySmall)
+                        Text("Restore Preview & Confirmation (v${preview.metadata.version})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("• Accounts to merge: ${preview.accountsToRestore} (skip ${preview.existingAccountsToSkip})", style = MaterialTheme.typography.bodySmall)
                         Text("• Transactions to restore: ${preview.txnsToRestore}", style = MaterialTheme.typography.bodySmall, color = finance.positive, fontWeight = FontWeight.Bold)
+                        if (preview.goalsToRestore > 0 || preview.debtsToRestore > 0 || preview.recurringToRestore > 0) {
+                            Text("• Goals: ${preview.goalsToRestore}, Debts: ${preview.debtsToRestore}, Bills: ${preview.recurringToRestore}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (preview.lifeEventsToRestore > 0 || preview.salaryCyclesToRestore > 0 || preview.valuationsToRestore > 0) {
+                            Text("• Life Events: ${preview.lifeEventsToRestore}, Cycles: ${preview.salaryCyclesToRestore}, Net Worth: ${preview.valuationsToRestore}", style = MaterialTheme.typography.bodySmall)
+                        }
                         if (preview.existingTxnsToSkip > 0) {
-                            Text("• Existing duplicates to skip: ${preview.existingTxnsToSkip}", style = MaterialTheme.typography.bodySmall, color = finance.muted)
+                            Text("• Existing duplicate txns to skip: ${preview.existingTxnsToSkip}", style = MaterialTheme.typography.bodySmall, color = finance.muted)
                         }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

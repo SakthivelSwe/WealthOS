@@ -38,7 +38,8 @@ object BaselineEngine {
     fun determineBaseline(
         userLineItems: BaselineLineItems? = null,
         recentCycleNeedTotalsPaise: List<Long> = emptyList(),
-        lowestRecentSalaryPaise: Long? = null
+        lowestRecentSalaryPaise: Long? = null,
+        currency: app.privatemoney.domain.model.Currency = app.privatemoney.domain.model.Currency.INR,
     ): BaselineResult {
         // 1. User entered
         if (userLineItems != null && userLineItems.totalPaise > 0L) {
@@ -69,10 +70,21 @@ object BaselineEngine {
         // 3. 55% estimate of lowest recent salary
         if (lowestRecentSalaryPaise != null && lowestRecentSalaryPaise > 0L) {
             val estimate = Money.roundHalfUp(lowestRecentSalaryPaise * 55L, 100L)
+            var scale = 1L
+            repeat(currency.minorUnit) { scale *= 10L }
+            val major = lowestRecentSalaryPaise / scale
+            val sym = when (currency.code) {
+                "INR" -> "₹"
+                "USD" -> "$"
+                "EUR" -> "€"
+                "GBP" -> "£"
+                "JPY" -> "¥"
+                else -> "${currency.code} "
+            }
             return BaselineResult(
                 baselinePaise = estimate,
                 method = BaselineMethod.ESTIMATE_55_PERCENT,
-                label = "Estimate (55% of ₹${lowestRecentSalaryPaise / 100}), replace with your real number"
+                label = "Estimate (55% of $sym$major), replace with your real number"
             )
         }
 

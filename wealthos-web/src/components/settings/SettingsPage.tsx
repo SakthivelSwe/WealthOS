@@ -17,7 +17,9 @@ function localDateIso(): string {
 export function SettingsPage() {
   const {
     settings, updateSettings, accounts, categories, transactions, journalEntries,
-    goals, debts, chitFunds, recurringTxns, budgets, importAllData, refresh, cloudConnected,
+    goals, debts, chitFunds, recurringTxns, budgets, monthlyPlans, salaryCycles, financialProfile,
+    sinkingFunds, mandates, merchantRules, netWorthValuations, reconciliationSessions,
+    importAllData, refresh, cloudConnected, syncState, flushOutbox,
     lifeEvents, lifeEventDates, lifeEventCategories, lifeEventCategoryBudgets, lifeEventVendors,
     lifeEventExpenses, lifeEventPayments, lifeEventContributions, lifeEventSavingsAllocations,
     lifeEventFundingScenarios, lifeEventLoanOffers, lifeEventAttachments,
@@ -142,6 +144,14 @@ export function SettingsPage() {
         chits: chitFunds,
         recurring: recurringTxns,
         budgets: budgets || [],
+        monthly_plans: monthlyPlans || [],
+        salary_cycles: salaryCycles || [],
+        user_financial_profiles: financialProfile || null,
+        sinking_funds: sinkingFunds || [],
+        mandates: mandates || [],
+        merchant_rules: merchantRules || [],
+        net_worth_valuations: netWorthValuations || [],
+        reconciliation_sessions: reconciliationSessions || [],
         settings: settings || null,  // F-01 fix: include settings in encrypted backup
         life_events: lifeEvents || [],
         life_event_dates: lifeEventDates || [],
@@ -189,6 +199,14 @@ export function SettingsPage() {
       recurring: recurringTxns,
       recurringTxns,
       budgets: budgets || [],
+      monthly_plans: monthlyPlans || [],
+      salary_cycles: salaryCycles || [],
+      user_financial_profiles: financialProfile || null,
+      sinking_funds: sinkingFunds || [],
+      mandates: mandates || [],
+      merchant_rules: merchantRules || [],
+      net_worth_valuations: netWorthValuations || [],
+      reconciliation_sessions: reconciliationSessions || [],
       life_events: lifeEvents || [],
       life_event_dates: lifeEventDates || [],
       life_event_categories: lifeEventCategories || [],
@@ -384,6 +402,17 @@ export function SettingsPage() {
       setTimeout(() => setImportStatus(null), 8000);
     }
   };
+
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (!isExporting) setShowExportModal(false);
+      if (!isDecrypting) setShowImportPassphraseModal(false);
+      if (!isIngesting) setImportPreviewData(null);
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [isExporting, isDecrypting, isIngesting]);
 
   const handleManualSync = async () => {
     setIsRefreshing(true);
@@ -659,20 +688,32 @@ export function SettingsPage() {
                   </div>
                 )}
 
-                <div style={{ padding: 16, background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--glass-border)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ padding: 16, background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Supabase Cloud Connection</div>
+                      <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Supabase Cloud Connection &amp; Sync Status</div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>{SUPABASE_URL_VALUE}</div>
                     </div>
-                    {cloudConnected ? (
-                      <span className="badge badge-green">Connected • Live</span>
-                    ) : isDemo ? (
-                      <span className="badge badge-cyan">Demo Mode • Local</span>
-                    ) : (
-                      <span className="badge badge-amber">Offline • Local Vault</span>
+                    <span className={`badge ${syncState.status === 'SYNCED' && cloudConnected ? 'badge-green' : syncState.status === 'FAILED' ? 'badge-red' : 'badge-amber'}`}>
+                      {isDemo ? 'DEMO' : syncState.status}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <span>
+                      Last synced: {syncState.lastSyncedAt ? new Date(syncState.lastSyncedAt).toLocaleString() : 'Not yet'}
+                      {syncState.pendingCount > 0 ? ` · ${syncState.pendingCount} pending offline queue item(s)` : ''}
+                    </span>
+                    {syncState.pendingCount > 0 && (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => flushOutbox()}>
+                        Flush Offline Queue
+                      </button>
                     )}
                   </div>
+                  {syncState.errorMessage && (
+                    <div role="alert" style={{ fontSize: '0.78rem', color: 'var(--accent-danger)' }}>
+                      {syncState.errorMessage}
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -834,7 +875,7 @@ export function SettingsPage() {
       {/* Accessible Export Vault Modal */}
       {showExportModal && (
         <div className="modal-overlay" onClick={() => !isExporting && setShowExportModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+          <div className="modal-content" role="dialog" aria-modal="true" aria-label="Export encrypted vault" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div className="cyber-icon-badge" style={{ background: 'var(--neon-cyan-glow)', color: 'var(--neon-cyan)', width: 36, height: 36 }}>
@@ -851,6 +892,7 @@ export function SettingsPage() {
               </div>
               <button
                 type="button"
+                aria-label="Close export modal"
                 onClick={() => !isExporting && setShowExportModal(false)}
                 className="btn-ghost"
                 style={{ padding: 6, borderRadius: '50%' }}
@@ -928,7 +970,7 @@ export function SettingsPage() {
       {/* Accessible Decrypt Import Modal */}
       {showImportPassphraseModal && (
         <div className="modal-overlay" onClick={() => !isDecrypting && setShowImportPassphraseModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
+          <div className="modal-content" role="dialog" aria-modal="true" aria-label="Unlock encrypted vault" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div className="cyber-icon-badge" style={{ background: 'var(--neon-emerald-glow)', color: 'var(--neon-emerald)', width: 36, height: 36 }}>
@@ -1009,7 +1051,7 @@ export function SettingsPage() {
       {/* Accessible Import Preview Modal */}
       {importPreviewData && (
         <div className="modal-overlay" onClick={() => !isIngesting && setImportPreviewData(null)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 500 }}>
+          <div className="modal-content" role="dialog" aria-modal="true" aria-label="Vault ingestion preview" onClick={e => e.stopPropagation()} style={{ maxWidth: 500 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div className="cyber-icon-badge" style={{ background: 'var(--neon-cyan-glow)', color: 'var(--neon-cyan)', width: 36, height: 36 }}>

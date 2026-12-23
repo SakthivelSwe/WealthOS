@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.privatemoney.App
 import app.privatemoney.data.TransactionDetails
 import app.privatemoney.data.local.AccountEntity
+import app.privatemoney.domain.imports.Classifier
 import app.privatemoney.domain.imports.CsvFormat
 import app.privatemoney.domain.imports.DetectedFormat
 import app.privatemoney.domain.imports.DuplicateCandidate
@@ -119,10 +120,13 @@ class ImportViewModel(private val app: App) : ViewModel() {
                 val head = bytes.sliceArray(0 until minOf(4096, bytes.size))
                 val detected = FileSniffer.sniff(head)
 
+                val accountId = _state.value.selectedAccountId.orEmpty()
+                val targetAcct = _state.value.accounts.find { it.id == accountId }
+                val minorUnit = Currency.fromCode(targetAcct?.currency)?.minorUnit ?: app.settings.currency.minorUnit
                 val parseResult = when (detected) {
                     DetectedFormat.TEXT -> {
                         val text = String(bytes, Charsets.UTF_8)
-                        StatementParser.parseCsv(text)
+                        StatementParser.parseCsv(text, minorUnit = minorUnit)
                     }
                     DetectedFormat.ZIP_XLSX, DetectedFormat.PDF, DetectedFormat.OLE_XLS -> {
                         throw IllegalArgumentException("Please export your bank statement as CSV or TSV text before importing.")
@@ -142,7 +146,6 @@ class ImportViewModel(private val app: App) : ViewModel() {
                 }
 
                 // Check duplicates against existing ledger transactions
-                val accountId = _state.value.selectedAccountId.orEmpty()
                 val existingTxns = app.database.ledgerDao().getAllForBackup().filter { it.accountId == accountId }
                 val candidates = existingTxns.mapNotNull { t ->
                     val parsedDate = runCatching { java.time.LocalDate.parse(t.localDate) }.getOrNull() ?: return@mapNotNull null
@@ -150,7 +153,7 @@ class ImportViewModel(private val app: App) : ViewModel() {
                         date = parsedDate,
                         amountMinor = t.amountMinor,
                         merchant = t.merchant,
-                        reference = null,
+                        reference = t.rrn,
                         accountId = t.accountId,
                         description = t.description,
                     )
@@ -220,16 +223,24 @@ class ImportViewModel(private val app: App) : ViewModel() {
             val allCategories = app.database.categoryDao().getAllForBackup()
             val defaultExpenseCat = allCategories.firstOrNull { it.kind == "EXPENSE" } ?: allCategories.firstOrNull()
             val defaultIncomeCat = allCategories.firstOrNull { it.kind == "INCOME" }
+            val importBatchId = "batch_" + UUID.randomUUID().toString().replace("-", "").take(12)
 
             for (item in selectedRows) {
                 try {
                     val row = item.row
+                    val cls = Classifier.classify(
+                        merchantOrNarration = "${row.merchant.orEmpty()} ${row.description}",
+                        amountMinor = row.amountMinor,
+                        rail = row.paymentRail,
+                        isCredit = (row.type == TransactionType.INCOME),
+                    )
                     // Self-transfers parsed from single statement cannot safely create cross-account transfers without destination; map cleanly
                     val normalizedType = if (row.type == TransactionType.TRANSFER) TransactionType.EXPENSE else row.type
-                    val catId = if (normalizedType == TransactionType.EXPENSE) {
-                        defaultExpenseCat?.id ?: "cat_misc"
-                    } else {
-                        defaultIncomeCat?.id ?: "cat_income_0"
+                    val matchedCat = allCategories.firstOrNull { it.id == cls.categoryId }
+                    val catId = when {
+                        matchedCat != null -> matchedCat.id
+                        normalizedType == TransactionType.EXPENSE -> defaultExpenseCat?.id ?: "cat_other"
+                        else -> defaultIncomeCat?.id ?: "cat_income_0"
                     }
                     val draft = TransactionDraft(
                         id = "imp_" + UUID.randomUUID().toString().replace("-", ""),
@@ -248,7 +259,14 @@ class ImportViewModel(private val app: App) : ViewModel() {
                         description = row.description,
                         source = "STATEMENT_IMPORT",
                         imported = true,
-                        needWant = defaultExpenseCat?.needWant,
+                        needWant = matchedCat?.needWant ?: defaultExpenseCat?.needWant,
+                        jarBucket = cls.jarBucket,
+                        spendEmotionTag = cls.emotionTag.name,
+                        paymentRail = row.paymentRail.name,
+                        rrn = row.reference,
+                        counterpartyName = row.merchant,
+                        importBatchId = importBatchId,
+                        isRecurringMandate = cls.isRecurringMandate,
                     )
 
                     app.ledger.record(draft, details)

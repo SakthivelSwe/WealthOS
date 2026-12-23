@@ -4,6 +4,7 @@ import { useData } from '../../hooks/useData';
 import {
   formatMoney,
   parseMoney,
+  minorToInputString,
   getCategoryDisplayName,
   getCategoryEmoji,
   formatAccountLabel,
@@ -39,7 +40,7 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
   const { addTransaction, updateTransaction, accounts, categories, settings } = useData();
   const currency = settings?.currency || 'INR';
   const [type, setType] = useState<TxnType>(txn?.type || 'EXPENSE');
-  const [amount, setAmount] = useState(txn ? String(txn.amount_minor / 100) : '');
+  const [amount, setAmount] = useState(txn ? minorToInputString(txn.amount_minor, txn.currency) : '');
   const [date, setDate] = useState(txn?.local_date || format(new Date(), 'yyyy-MM-dd'));
   const [time, setTime] = useState(txn?.local_time || format(new Date(), 'HH:mm'));
   const [accountId, setAccountId] = useState(txn?.account_id || accounts[0]?.id || '');
@@ -54,6 +55,14 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
   const [rrn, setRrn] = useState<string>((txn as any)?.rrn || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !loading) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [loading, onClose]);
 
   const filteredCategories = useMemo(() => {
     const list = categories.filter(c => (type === 'INCOME' ? c.kind === 'INCOME' : c.kind === 'EXPENSE') && !c.archived);
@@ -87,7 +96,9 @@ function TxnModal({ txn, onClose }: { txn?: Transaction; onClose: () => void }) 
       }
       const now = Date.now();
       const id = txn?.id || ('txn_' + Date.now());
-      const effectiveCategoryId = type !== 'TRANSFER' ? (categoryId || null) : null;
+      const effectiveCategoryId = type !== 'TRANSFER'
+        ? (categoryId || (type === 'INCOME' ? 'cat_income_other' : 'cat_other'))
+        : null;
 
       const journalEntries = type === 'TRANSFER'
         ? [

@@ -27,6 +27,10 @@ export interface BackupMetadata {
   recurringCount: number;
   budgetCount: number;       // F-01 fix: was missing
   hasSettings: boolean;      // F-01 fix: was missing
+  lifeEventCount?: number;
+  salaryCycleCount?: number;
+  netWorthValuationCount?: number;
+  reconciliationSessionCount?: number;
   checksumSha256: string;
 }
 
@@ -41,6 +45,14 @@ export interface BackupPayload {
   recurring: any[];
   budgets?: any[];            // explicitly optional — old backups may not have this
   settings?: Record<string, any> | null;  // explicitly optional — old backups may not have this
+  monthly_plans?: any[];
+  salary_cycles?: any[];
+  user_financial_profiles?: Record<string, any> | null;
+  sinking_funds?: any[];
+  mandates?: any[];
+  merchant_rules?: any[];
+  net_worth_valuations?: any[];
+  reconciliation_sessions?: any[];
   version?: string;
   exportedAt?: string;
   [key: string]: any;
@@ -117,6 +129,14 @@ export function normalizePayloadForExport(payload: BackupPayload) {
     created_at: Number(a.createdAt ?? a.created_at ?? Date.now()),
     updatedAt: Number(a.updatedAt ?? a.updated_at ?? Date.now()),
     updated_at: Number(a.updatedAt ?? a.updated_at ?? Date.now()),
+    ...(a.accountRole !== undefined || a.account_role !== undefined ? { account_role: a.accountRole ?? a.account_role } : {}),
+    ...(a.bankName !== undefined || a.bank_name !== undefined ? { bank_name: a.bankName ?? a.bank_name } : {}),
+    ...(a.interestRatePercentBps !== undefined || a.interest_rate_percent_bps !== undefined ? { interest_rate_percent_bps: a.interestRatePercentBps ?? a.interest_rate_percent_bps } : {}),
+    ...(a.monthlyEmiPaise !== undefined || a.monthly_emi_paise !== undefined ? { monthly_emi_paise: a.monthlyEmiPaise ?? a.monthly_emi_paise } : {}),
+    ...(a.outstandingPaise !== undefined || a.outstanding_paise !== undefined ? { outstanding_paise: a.outstandingPaise ?? a.outstanding_paise } : {}),
+    ...(a.isBnpl !== undefined || a.is_bnpl !== undefined ? { is_bnpl: Boolean(a.isBnpl ?? a.is_bnpl) } : {}),
+    deleted_at: a.deleted_at ?? a.deletedAt ?? null,
+    deletedAt: a.deletedAt ?? a.deleted_at ?? null,
   }));
 
   const categories = (payload.categories || []).map((c: any) => ({
@@ -132,6 +152,10 @@ export function normalizePayloadForExport(payload: BackupPayload) {
     archived: Boolean(c.archived ?? false),
     sortOrder: Number(c.sortOrder ?? c.sort_order ?? 0),
     sort_order: Number(c.sortOrder ?? c.sort_order ?? 0),
+    budget_limit_minor: c.budget_limit_minor ?? c.budgetLimitMinor ?? null,
+    budgetLimitMinor: c.budgetLimitMinor ?? c.budget_limit_minor ?? null,
+    updated_at: Number(c.updated_at ?? c.updatedAt ?? 0),
+    deleted_at: c.deleted_at ?? c.deletedAt ?? null,
   }));
 
   const nowLocal = new Date();
@@ -167,6 +191,24 @@ export function normalizePayloadForExport(payload: BackupPayload) {
     created_at: Number(t.createdAt ?? t.created_at ?? Date.now()),
     updatedAt: Number(t.updatedAt ?? t.updated_at ?? Date.now()),
     updated_at: Number(t.updatedAt ?? t.updated_at ?? Date.now()),
+    deletedAt: t.deletedAt ?? t.deleted_at ?? null,
+    deleted_at: t.deleted_at ?? t.deletedAt ?? null,
+    jarBucket: t.jarBucket ?? t.jar_bucket ?? null,
+    jar_bucket: t.jar_bucket ?? t.jarBucket ?? null,
+    spendEmotionTag: t.spendEmotionTag ?? t.spend_emotion_tag ?? null,
+    spend_emotion_tag: t.spend_emotion_tag ?? t.spendEmotionTag ?? null,
+    paymentRail: t.paymentRail ?? t.payment_rail ?? null,
+    payment_rail: t.payment_rail ?? t.paymentRail ?? null,
+    rrn: t.rrn ?? null,
+    counterpartyName: t.counterpartyName ?? t.counterparty_name ?? null,
+    counterparty_name: t.counterparty_name ?? t.counterpartyName ?? null,
+    vpa: t.vpa ?? null,
+    importBatchId: t.importBatchId ?? t.import_batch_id ?? null,
+    import_batch_id: t.import_batch_id ?? t.importBatchId ?? null,
+    userOverridden: Boolean(t.userOverridden ?? t.user_overridden ?? false),
+    user_overridden: Boolean(t.user_overridden ?? t.userOverridden ?? false),
+    isRecurringMandate: Boolean(t.isRecurringMandate ?? t.is_recurring_mandate ?? false),
+    is_recurring_mandate: Boolean(t.is_recurring_mandate ?? t.isRecurringMandate ?? false),
   }));
 
   const journal_entries = (payload.journal_entries || []).map((j: any) => ({
@@ -254,6 +296,19 @@ export function normalizePayloadForExport(payload: BackupPayload) {
     created_at: Number(r.createdAt ?? r.created_at ?? Date.now()),
     updatedAt: Number(r.updatedAt ?? r.updated_at ?? Date.now()),
     updated_at: Number(r.updatedAt ?? r.updated_at ?? Date.now()),
+    autoPost: Boolean(r.autoPost ?? r.auto_post ?? false),
+    auto_post: Boolean(r.auto_post ?? r.autoPost ?? false),
+    renewalDate: r.renewalDate ?? r.renewal_date ?? null,
+    renewal_date: r.renewal_date ?? r.renewalDate ?? null,
+    reminderDaysBefore: Number(r.reminderDaysBefore ?? r.reminder_days_before ?? 3),
+    reminder_days_before: Number(r.reminder_days_before ?? r.reminderDaysBefore ?? 3),
+    cancellationNotes: r.cancellationNotes ?? r.cancellation_notes ?? null,
+    cancellation_notes: r.cancellation_notes ?? r.cancellationNotes ?? null,
+    archived: Boolean(r.archived ?? false),
+    lastAmountMinor: r.lastAmountMinor ?? r.last_amount_minor ?? null,
+    last_amount_minor: r.last_amount_minor ?? r.lastAmountMinor ?? null,
+    price_history: r.price_history ?? (r.priceHistory ? (typeof r.priceHistory === 'string' ? JSON.parse(r.priceHistory) : r.priceHistory) : []),
+    deleted_at: r.deleted_at ?? r.deletedAt ?? null,
   }));
 
   // F-01 fix: budgets normalization — was completely omitted before
@@ -307,6 +362,15 @@ export function normalizePayloadForExport(payload: BackupPayload) {
     recurring,
     budgets,   // F-01 fix
     settings,  // F-01 fix
+    schemaVersion: '2.1',
+    ...(payload.monthly_plans || payload.monthlyPlans ? { monthly_plans: payload.monthly_plans ?? payload.monthlyPlans } : {}),
+    ...(payload.salary_cycles || payload.salaryCycles ? { salary_cycles: payload.salary_cycles ?? payload.salaryCycles } : {}),
+    ...(payload.user_financial_profiles || payload.financialProfile ? { user_financial_profiles: payload.user_financial_profiles ?? payload.financialProfile } : {}),
+    ...(payload.sinking_funds || payload.sinkingFunds ? { sinking_funds: payload.sinking_funds ?? payload.sinkingFunds } : {}),
+    ...(payload.mandates ? { mandates: payload.mandates } : {}),
+    ...(payload.merchant_rules || payload.merchantRules ? { merchant_rules: payload.merchant_rules ?? payload.merchantRules } : {}),
+    ...(payload.net_worth_valuations || payload.netWorthValuations ? { net_worth_valuations: payload.net_worth_valuations ?? payload.netWorthValuations } : {}),
+    ...(payload.reconciliation_sessions || payload.reconciliationSessions ? { reconciliation_sessions: payload.reconciliation_sessions ?? payload.reconciliationSessions } : {}),
     ...(payload.life_events || payload.lifeEvents ? { life_events: payload.life_events ?? payload.lifeEvents } : {}),
     ...(payload.life_event_dates || payload.lifeEventDates ? { life_event_dates: payload.life_event_dates ?? payload.lifeEventDates } : {}),
     ...(payload.life_event_categories || payload.lifeEventCategories ? { life_event_categories: payload.life_event_categories ?? payload.lifeEventCategories } : {}),
@@ -340,7 +404,7 @@ export async function createEncryptedBackupEnvelope(
 
   const metadata: BackupMetadata = {
     version: CURRENT_VERSION,
-    appVersion: '0.2.0-web',
+    appVersion: '0.2.1-web',
     timestamp: Date.now(),
     accountCount: rootJson.accounts.length,
     txnCount: rootJson.txns.length,
@@ -350,6 +414,10 @@ export async function createEncryptedBackupEnvelope(
     recurringCount: rootJson.recurring.length,
     budgetCount: rootJson.budgets.length,   // F-01 fix
     hasSettings: rootJson.settings !== null, // F-01 fix
+    lifeEventCount: Array.isArray((rootJson as any).life_events) ? (rootJson as any).life_events.length : 0,
+    salaryCycleCount: Array.isArray((rootJson as any).salary_cycles) ? (rootJson as any).salary_cycles.length : 0,
+    netWorthValuationCount: Array.isArray((rootJson as any).net_worth_valuations) ? (rootJson as any).net_worth_valuations.length : 0,
+    reconciliationSessionCount: Array.isArray((rootJson as any).reconciliation_sessions) ? (rootJson as any).reconciliation_sessions.length : 0,
     checksumSha256: checksum,
   };
 
@@ -434,8 +502,8 @@ export function parseBackupMetadata(envelope: Uint8Array): {
 
   const view = new DataView(envelope.buffer, envelope.byteOffset, envelope.byteLength);
   const version = view.getInt32(4, false);
-  if (version !== CURRENT_VERSION) {
-    throw new Error(`Unsupported backup format version: ${version}. Expected version ${CURRENT_VERSION}.`);
+  if (version < 1 || version > 2) {
+    throw new Error(`Unsupported backup format version: ${version}. Expected version 1 or 2.`);
   }
 
   const metadataLen = view.getInt32(8, false);

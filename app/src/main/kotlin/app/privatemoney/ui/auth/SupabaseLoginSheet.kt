@@ -254,10 +254,38 @@ fun SupabaseLoginSheet(
                             val lastSyncFormatted = if (lastSync > 0) {
                                 Instant.ofEpochMilli(lastSync).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM dd, yyyy · hh:mm a"))
                             } else "Never"
+                            val syncStatus = app.settings.lastSyncStatus
+                            val syncConflictCount = app.settings.lastSyncConflictCount
+                            val failedTables = app.settings.lastSyncFailedTables
 
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Sync Status", style = MaterialTheme.typography.bodySmall, color = finance.muted)
+                                val statusColor = when (syncStatus) {
+                                    "SYNCED" -> finance.positive
+                                    "CONFLICT_DETECTED" -> finance.warning
+                                    "OFFLINE", "PENDING" -> finance.info
+                                    "FAILED" -> MaterialTheme.colorScheme.error
+                                    else -> finance.muted
+                                }
+                                Text(syncStatus, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = statusColor)
+                            }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Last Synced with Cloud", style = MaterialTheme.typography.bodySmall, color = finance.muted)
                                 Text(lastSyncFormatted, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (syncConflictCount > 0) {
+                                Text(
+                                    "Conflicts resolved via Last-Write-Wins: $syncConflictCount",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = finance.warning,
+                                )
+                            }
+                            if (!failedTables.isNullOrBlank()) {
+                                Text(
+                                    "Partial failure on: $failedTables",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
                             }
                         }
                     }

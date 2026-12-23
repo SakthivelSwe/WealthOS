@@ -227,8 +227,9 @@ export function LoginPage() {
               Set a new password for your WealthOS cloud account
             </div>
             <div className="form-group">
-              <label className="form-label">New Password</label>
+              <label htmlFor="recovery-password" className="form-label">New Password</label>
               <input
+                id="recovery-password"
                 type={showPassword ? 'text' : 'password'}
                 placeholder="Min 6 characters"
                 value={newPassword}
@@ -238,8 +239,9 @@ export function LoginPage() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Confirm Password</label>
+              <label htmlFor="recovery-confirm" className="form-label">Confirm Password</label>
               <input
+                id="recovery-confirm"
                 type={showPassword ? 'text' : 'password'}
                 placeholder="Re-enter password"
                 value={confirmPassword}
@@ -248,7 +250,7 @@ export function LoginPage() {
               />
             </div>
             {error && (
-              <div style={{ color: 'var(--accent-danger)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'var(--accent-danger-dim)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>
+              <div role="alert" style={{ color: 'var(--accent-danger)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'var(--accent-danger-dim)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>
                 {error}
               </div>
             )}
@@ -325,10 +327,11 @@ export function LoginPage() {
             </div>
 
             <div className="form-group">
-              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <label htmlFor="login-email" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Mail size={14} style={{ color: 'var(--accent-primary)' }} /> Email Address
               </label>
               <input
+                id="login-email"
                 type="email"
                 placeholder="you@example.com"
                 value={email}
@@ -338,7 +341,7 @@ export function LoginPage() {
             </div>
 
             <div className="form-group">
-              <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <label htmlFor="login-password" className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Lock size={14} style={{ color: 'var(--accent-primary)' }} /> Password
                 </span>
@@ -360,6 +363,7 @@ export function LoginPage() {
                 </button>
               </label>
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 placeholder={isSignUp ? 'Create password (min 6 chars)' : 'Enter your password'}
                 value={password}
@@ -369,10 +373,11 @@ export function LoginPage() {
 
             {isSignUp && (
               <div className="form-group">
-                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <label htmlFor="login-confirm" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Lock size={14} style={{ color: 'var(--accent-primary)' }} /> Confirm Password
                 </label>
                 <input
+                  id="login-confirm"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Re-enter password"
                   value={confirmSignUpPassword}
@@ -382,7 +387,7 @@ export function LoginPage() {
             )}
 
             {error && (
-              <div style={{ color: 'var(--accent-danger)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'var(--accent-danger-dim)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>
+              <div role="alert" style={{ color: 'var(--accent-danger)', fontSize: '0.82rem', marginBottom: 14, textAlign: 'center', background: 'var(--accent-danger-dim)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>
                 {error}
               </div>
             )}

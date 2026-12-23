@@ -49,13 +49,14 @@ class DailyCheckInWorker(
 
         NotificationHub.sendDailyCheckIn(applicationContext, settings)
 
-        // Log in in-app notification center inbox
+        // Log in in-app notification center inbox (deduplicated per calendar day)
         try {
             app.notifications.postNotification(
                 title = "Daily Money Check-in",
                 message = "Have you recorded today's expenses? Keep your money tracker up to date.",
                 category = "CHECK_IN",
                 actionType = NotificationHub.ACTION_ADD_EXPENSE,
+                dedupKey = "checkin_daily_$today",
             )
         } catch (_: Exception) {}
 

@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import {
   formatMoney,
   parseMoney,
+  minorToInputString,
   ACCOUNT_TYPE_LABELS,
   POPULAR_BANKS,
   getBankColor,
@@ -80,13 +81,21 @@ function AccountModal({ account, onClose }: { account?: Account; onClose: () => 
   const [name, setName] = useState(account?.name || '');
   const [type, setType] = useState<AccountType>(account?.type || 'BANK');
   const [role, setRole] = useState<AccountRole | ''>(account?.account_role || '');
-  const [balance, setBalance] = useState(account ? String(account.opening_balance_minor / 100) : '');
+  const [balance, setBalance] = useState(account ? minorToInputString(account.opening_balance_minor, account.currency) : '');
   const [institution, setInstitution] = useState(account?.institution || '');
   const [lastFour, setLastFour] = useState(account?.last_four || '');
   const [includeNW, setIncludeNW] = useState(account?.include_in_net_worth ?? true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const currency = settings?.currency || 'INR';
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !loading) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [loading, onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

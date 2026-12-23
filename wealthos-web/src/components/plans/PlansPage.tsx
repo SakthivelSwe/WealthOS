@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useData } from '../../hooks/useData';
-import { formatMoney, parseMoney, type Goal, type Debt, type ChitFund, type RecurringTransaction, type MonthlyPlan, type Category } from '../../types';
+import { formatMoney, parseMoney, minorToInputString, type Goal, type Debt, type ChitFund, type RecurringTransaction, type MonthlyPlan, type Category } from '../../types';
 import { Tilt3DCard } from '../shared/Tilt3DCard';
 import { Target, CreditCard, Coins, Repeat, Plus, X, Check, ShieldAlert, Sparkles, HelpCircle, Info, Wallet, TrendingUp, BadgeIndianRupee, Sliders } from 'lucide-react';
 import { format, addMonths, startOfMonth } from 'date-fns';
@@ -913,9 +913,17 @@ function CategoryBudgetModal({
   onClose,
   onSave,
 }: CategoryBudgetModalProps) {
-  const currentLimit = category.budget_limit_minor ? (category.budget_limit_minor / 100).toString() : '';
+  const currentLimit = category.budget_limit_minor ? minorToInputString(category.budget_limit_minor, currency) : '';
   const [limitStr, setLimitStr] = useState(currentLimit);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !loading) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [loading, onClose]);
 
   const presets = ['2000', '5000', '10000', '15000', '25000', '50000'];
 
@@ -937,7 +945,7 @@ function CategoryBudgetModal({
 
   return (
     <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
-      <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+      <div className="modal-content" role="dialog" aria-modal="true" aria-label={`Monthly limit for ${category.name}`} onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: '1.8rem' }}>{category.icon && category.icon.length <= 4 ? category.icon : '🏷️'}</span>
@@ -950,7 +958,7 @@ function CategoryBudgetModal({
               </p>
             </div>
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose} style={{ padding: 6 }}>
+          <button type="button" aria-label="Close modal" className="btn btn-ghost btn-sm" onClick={onClose} style={{ padding: 6 }}>
             <X size={18} />
           </button>
         </div>
@@ -1113,9 +1121,11 @@ export function PlansPage() {
   const [showChitModal, setShowChitModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
 
-  const totalDebt = debts.reduce((s, d) => s + d.current_balance_minor, 0);
-  const totalGoalTarget = goals.reduce((s, g) => s + g.target_amount_minor, 0);
-  const totalGoalCurrent = goals.reduce((s, g) => s + g.current_amount_minor, 0);
+  const curDebts = debts.filter(d => !d.archived && (!d.currency || d.currency === currency));
+  const curGoals = goals.filter(g => !g.archived && (!g.currency || g.currency === currency));
+  const totalDebt = curDebts.reduce((s, d) => s + d.current_balance_minor, 0);
+  const totalGoalTarget = curGoals.reduce((s, g) => s + g.target_amount_minor, 0);
+  const totalGoalCurrent = curGoals.reduce((s, g) => s + g.current_amount_minor, 0);
 
   const openGoalWithPreset = (presetId?: string) => {
     setGoalPresetId(presetId);

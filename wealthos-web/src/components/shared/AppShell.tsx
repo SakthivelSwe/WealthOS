@@ -23,6 +23,10 @@ import {
   Menu,
   X,
   AlertTriangle,
+  TrendingUp,
+  GitCompare,
+  CalendarClock,
+  Landmark,
 } from 'lucide-react';
 
 interface AppShellProps {
@@ -45,6 +49,10 @@ const ROUTE_META: Record<string, PageMeta> = {
   '/plans': { title: 'Plans & Budgets', subtitle: 'Monthly salary plans, category limits, goals, and debt payoff' },
   '/horizons': { title: 'Plans & Budgets', subtitle: 'Monthly salary plans, category limits, goals, and debt payoff' },
   '/life-events': { title: 'Life Events & Marriage', subtitle: 'Marriage planner, vendor commitments, savings gap, and loan simulator' },
+  '/cash-flow': { title: 'Cash-Flow Forecast', subtitle: '30d to 12m deterministic runway, obligations, and low-balance alerts' },
+  '/reconciliation': { title: 'Bank Reconciliation', subtitle: 'Guided statement matching, duplicate prevention, and closing variance' },
+  '/subscriptions': { title: 'Bills & Subscriptions', subtitle: 'Recurring due calendar, normalized costs, renewals, and price revisions' },
+  '/net-worth': { title: 'Net Worth & Assets', subtitle: 'Currency-segregated assets, liabilities, and dated manual valuations' },
   '/notifications': { title: 'Notifications', subtitle: 'Budget alerts, reminders, and vault activity' },
   '/settings': { title: 'Settings', subtitle: 'Profile, appearance, privacy, sync, and encrypted backups' },
   '/config': { title: 'Settings', subtitle: 'Profile, appearance, privacy, sync, and encrypted backups' },
@@ -54,7 +62,7 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isDemo, signOut } = useAuth();
-  const { settings, notifications, cloudConnected, syncError, clearSyncError, updateSettings } = useData();
+  const { settings, notifications, cloudConnected, syncError, syncState, clearSyncError, updateSettings } = useData();
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -79,8 +87,18 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
         setProfileOpen(false);
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileOpen(false);
+        setMobileMoreOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   const primaryNav = [
@@ -89,6 +107,10 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
     { path: '/accounts', label: 'Accounts', icon: Wallet, aliases: ['/accounts', '/vaults'] },
     { path: '/plans', label: 'Plans & Budgets', icon: Target, aliases: ['/plans', '/horizons'] },
     { path: '/life-events', label: 'Life Events', icon: Heart, aliases: ['/life-events'] },
+    { path: '/cash-flow', label: 'Cash-Flow', icon: TrendingUp, aliases: ['/cash-flow'] },
+    { path: '/reconciliation', label: 'Reconcile', icon: GitCompare, aliases: ['/reconciliation'] },
+    { path: '/subscriptions', label: 'Bills & Subs', icon: CalendarClock, aliases: ['/subscriptions'] },
+    { path: '/net-worth', label: 'Net Worth', icon: Landmark, aliases: ['/net-worth'] },
     { path: '/insights', label: 'Insights', icon: BarChart2, aliases: ['/insights'] },
   ];
 
@@ -190,9 +212,19 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
         {/* Sidebar Footer */}
         <div className="sidebar-footer">
           <div className="sidebar-sync-pill">
-            <span className={`sync-dot ${cloudConnected ? 'online' : isDemo ? 'demo' : 'offline'}`} />
+            <span className={`sync-dot ${syncState.status === 'SYNCED' && cloudConnected ? 'online' : isDemo ? 'demo' : 'offline'}`} />
             <span>
-              {cloudConnected ? 'Cloud Sync Active' : isDemo ? 'Demo Mode (Local)' : 'Local Vault Mode'}
+              {isDemo
+                ? 'Demo Mode (Local)'
+                : syncState.status === 'OFFLINE'
+                  ? `Offline${syncState.pendingCount ? ` · ${syncState.pendingCount} queued` : ''}`
+                  : syncState.status === 'PENDING'
+                    ? `Pending Sync (${syncState.pendingCount})`
+                    : syncState.status === 'FAILED'
+                      ? 'Sync Attention Needed'
+                      : cloudConnected
+                        ? 'Cloud Synced'
+                        : 'Local Vault Mode'}
             </span>
           </div>
 
@@ -227,10 +259,10 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
         {/* Clean Top Header */}
         <header className="app-topbar">
           <div className="topbar-left">
-            <div className="topbar-mobile-brand" onClick={() => navigate('/')}>
+            <button type="button" className="topbar-mobile-brand" onClick={() => navigate('/')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
               <div className="brand-mark" style={{ width: 32, height: 32, fontSize: '1rem' }}>W</div>
               <span className="brand-name" style={{ fontSize: '1.05rem' }}>WealthOS</span>
-            </div>
+            </button>
 
             <div className="topbar-title-block">
               <div className="topbar-page-title">{meta.title}</div>
@@ -423,7 +455,7 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
       {/* Mobile More Sheet */}
       {mobileMoreOpen && (
         <div className="mobile-drawer-overlay" onClick={() => setMobileMoreOpen(false)}>
-          <div className="mobile-drawer-sheet animate-pop" onClick={e => e.stopPropagation()}>
+          <div className="mobile-drawer-sheet animate-pop" role="dialog" aria-modal="true" aria-label="Navigate WealthOS" onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <span style={{ fontFamily: 'var(--font-outfit)', fontWeight: 800, fontSize: '1.05rem' }}>
                 Navigate WealthOS
@@ -440,6 +472,10 @@ export function AppShell({ children, onOpenCommand, onOpenNewTxn }: AppShellProp
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {[
                 { path: '/life-events', label: 'Life Events & Marriage', icon: Heart },
+                { path: '/cash-flow', label: 'Cash-Flow Forecast', icon: TrendingUp },
+                { path: '/reconciliation', label: 'Bank Reconciliation', icon: GitCompare },
+                { path: '/subscriptions', label: 'Bills & Subscriptions', icon: CalendarClock },
+                { path: '/net-worth', label: 'Net Worth & Assets', icon: Landmark },
                 { path: '/accounts', label: 'Accounts & Cards', icon: Wallet },
                 { path: '/insights', label: 'Insights & AI', icon: BarChart2 },
                 { path: '/notifications', label: unreadCount > 0 ? `Alerts (${unreadCount})` : 'Notifications', icon: Bell },

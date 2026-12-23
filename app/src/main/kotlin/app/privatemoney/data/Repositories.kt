@@ -104,8 +104,15 @@ class NotificationRepository(private val db: AppDatabase, private val clock: () 
         category: String,
         actionType: String? = null,
         payload: String? = null,
+        dedupKey: String? = null,
     ): String {
-        val id = "notif_" + UUID.randomUUID().toString().replace("-", "")
+        val safeId = dedupKey?.let {
+            "notif_" + it.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        }
+        if (safeId != null && db.notificationDao().exists(safeId) > 0) {
+            return safeId
+        }
+        val id = safeId ?: ("notif_" + UUID.randomUUID().toString().replace("-", ""))
         db.notificationDao().insert(
             app.privatemoney.data.local.AppNotificationEntity(
                 id = id,

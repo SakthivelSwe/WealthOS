@@ -445,7 +445,7 @@ BEGIN
     DELETE FROM public.backup_objects WHERE user_id = v_uid;
     DELETE FROM public.sync_metadata WHERE user_id = v_uid;
     DELETE FROM public.ai_usage WHERE user_id = v_uid;
-    DELETE FROM public.profiles WHERE id = v_uid;
+    DELETE FROM public.profiles WHERE user_id = v_uid;
 END;
 $$;
 

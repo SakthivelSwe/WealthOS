@@ -232,9 +232,15 @@ class GeminiAIService {
         "$paceDiagnosis\n$wisdomRule"
     }
 
-    fun getFallbackAdvice(currencySymbol: String, weeklySpend: Long, topCategory: String): String {
-        val weeklyStr = if (weeklySpend > 0L) "$currencySymbol${String.format(java.util.Locale.US, "%.2f", weeklySpend / 100.0)}" else "${currencySymbol}0.00"
-        return "• **Offline Diagnostic**: Current 7-day outflow is $weeklyStr, led by **$topCategory**. Keep daily discretionary spending bounded.\n• **Educational Notice**: Not personalized financial advice."
+    fun getFallbackAdvice(currencySymbol: String, weeklySpend: Long, topCategory: String, minorUnit: Int = 2): String {
+        val majorStr = if (weeklySpend > 0L) {
+            val formatted = java.math.BigDecimal.valueOf(weeklySpend, minorUnit).setScale(minorUnit, java.math.RoundingMode.HALF_UP).toPlainString()
+            "$currencySymbol$formatted"
+        } else {
+            val zero = java.math.BigDecimal.ZERO.setScale(minorUnit).toPlainString()
+            "$currencySymbol$zero"
+        }
+        return "• **Offline Diagnostic**: Current 7-day outflow is $majorStr, led by **$topCategory**. Keep daily discretionary spending bounded.\n• **Educational Notice**: Not personalized financial advice."
     }
 }
 

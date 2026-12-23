@@ -25,7 +25,8 @@ export interface BaselineResult {
 export function determineBaseline(
   userLineItems?: BaselineLineItems,
   recentCycleNeedTotalsPaise: number[] = [],
-  lowestRecentSalaryPaise?: number
+  lowestRecentSalaryPaise?: number,
+  currencyCode: string = 'INR'
 ): BaselineResult {
   if (userLineItems) {
     const total = (userLineItems.rentOrHomePaise || 0) +
@@ -62,10 +63,15 @@ export function determineBaseline(
 
   if (lowestRecentSalaryPaise && lowestRecentSalaryPaise > 0) {
     const estimate = roundHalfUp(lowestRecentSalaryPaise * 55, 100);
+    const minorUnits: Record<string, number> = { JPY: 0, KWD: 3 };
+    const unit = minorUnits[currencyCode] ?? 2;
+    const div = Math.pow(10, unit);
+    const symbols: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥', KWD: 'KD ' };
+    const sym = symbols[currencyCode] ?? `${currencyCode} `;
     return {
       baselinePaise: estimate,
       method: 'ESTIMATE_55_PERCENT',
-      label: `Estimate (55% of ₹${Math.floor(lowestRecentSalaryPaise / 100)}), replace with your real number`,
+      label: `Estimate (55% of ${sym}${Math.floor(lowestRecentSalaryPaise / div)}), replace with your real number`,
     };
   }
 

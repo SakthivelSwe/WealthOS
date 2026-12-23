@@ -201,6 +201,7 @@ export function BehaviouralGuardrailsCard() {
                     <button
                       type="button"
                       className="btn-ghost"
+                      aria-label={`Remove ${item.name}`}
                       onClick={() => handleRemoveItem(item.id)}
                       style={{ padding: 4, color: 'var(--text-tertiary)' }}
                     >

@@ -111,6 +111,11 @@ import app.privatemoney.ui.onboarding.OnboardingScreen
 import app.privatemoney.ui.onboarding.OnboardingViewModel
 import app.privatemoney.ui.plans.PlansRoute
 import app.privatemoney.ui.plans.PlansViewModel
+import app.privatemoney.ui.v21.CashFlowRoute
+import app.privatemoney.ui.v21.NetWorthRoute
+import app.privatemoney.ui.v21.ReconciliationRoute
+import app.privatemoney.ui.v21.SubscriptionsRoute
+import app.privatemoney.ui.v21.V21ViewModel
 import app.privatemoney.ui.theme.LocalFinanceColors
 import app.privatemoney.ui.theme.PmosTheme
 import app.privatemoney.ui.theme.ThemeMode
@@ -136,6 +141,7 @@ fun appViewModelFactory(app: App): ViewModelProvider.Factory = viewModelFactory 
     initializer { AccountsViewModel(app.accounts) }
     initializer { InsightsViewModel(app.ledger, app.categories, app.planning, app.settings) }
     initializer { LifeEventsViewModel(app.lifeEvents, app.accounts, app.planning, app.settings) }
+    initializer { V21ViewModel(app.database, app.accounts, app.ledger, app.planning, app.lifeEvents, app.settings) }
     initializer { ImportViewModel(app) }
 }
 
@@ -330,6 +336,10 @@ private fun MainShell(
     var addInitialDate by rememberSaveable { mutableStateOf<String?>(null) }
     var managingAccounts by rememberSaveable { mutableStateOf(false) }
     var viewingLifeEvents by rememberSaveable { mutableStateOf(false) }
+    var viewingCashFlow by rememberSaveable { mutableStateOf(false) }
+    var viewingReconciliation by rememberSaveable { mutableStateOf(false) }
+    var viewingSubscriptions by rememberSaveable { mutableStateOf(false) }
+    var viewingNetWorth by rememberSaveable { mutableStateOf(false) }
     var importing by rememberSaveable { mutableStateOf(false) }
     var showBackupSheet by rememberSaveable { mutableStateOf(false) }
     var showLoginSheet by rememberSaveable { mutableStateOf(false) }
@@ -362,12 +372,16 @@ private fun MainShell(
         }
     }
 
-    BackHandler(enabled = adding || managingAccounts || importing || viewingLifeEvents) {
+    BackHandler(enabled = adding || managingAccounts || importing || viewingLifeEvents || viewingCashFlow || viewingReconciliation || viewingSubscriptions || viewingNetWorth) {
         adding = false
         addInitialDate = null
         managingAccounts = false
         importing = false
         viewingLifeEvents = false
+        viewingCashFlow = false
+        viewingReconciliation = false
+        viewingSubscriptions = false
+        viewingNetWorth = false
     }
 
     if (adding) {
@@ -401,6 +415,38 @@ private fun MainShell(
         LifeEventsRoute(
             viewModel = viewModel(factory = factory),
             onClose = { viewingLifeEvents = false },
+        )
+        return
+    }
+
+    if (viewingCashFlow) {
+        CashFlowRoute(
+            viewModel = viewModel(factory = factory),
+            onClose = { viewingCashFlow = false },
+        )
+        return
+    }
+
+    if (viewingReconciliation) {
+        ReconciliationRoute(
+            viewModel = viewModel(factory = factory),
+            onClose = { viewingReconciliation = false },
+        )
+        return
+    }
+
+    if (viewingSubscriptions) {
+        SubscriptionsRoute(
+            viewModel = viewModel(factory = factory),
+            onClose = { viewingSubscriptions = false },
+        )
+        return
+    }
+
+    if (viewingNetWorth) {
+        NetWorthRoute(
+            viewModel = viewModel(factory = factory),
+            onClose = { viewingNetWorth = false },
         )
         return
     }
@@ -444,6 +490,10 @@ private fun MainShell(
                     onToggleMask = onToggleMask,
                     onManageAccounts = { managingAccounts = true },
                     onOpenLifeEvents = { viewingLifeEvents = true },
+                    onOpenCashFlow = { viewingCashFlow = true },
+                    onOpenReconciliation = { viewingReconciliation = true },
+                    onOpenSubscriptions = { viewingSubscriptions = true },
+                    onOpenNetWorth = { viewingNetWorth = true },
                     onImport = { importing = true },
                     onOpenBackup = { showBackupSheet = true },
                     onOpenLogin = { showLoginSheet = true },
@@ -584,6 +634,10 @@ private fun MoreHubScreen(
     onToggleMask: () -> Unit,
     onManageAccounts: () -> Unit,
     onOpenLifeEvents: () -> Unit,
+    onOpenCashFlow: () -> Unit,
+    onOpenReconciliation: () -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenNetWorth: () -> Unit,
     onImport: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenLogin: () -> Unit,
@@ -751,6 +805,42 @@ private fun MoreHubScreen(
 
                 SettingsActionRow(
                     icon = Icons.Default.Wallet,
+                    title = "Cash-Flow Forecasting",
+                    subtitle = "30d / 90d / 6m / 12m scenarios with low-balance risk dates",
+                    onClick = onOpenCashFlow,
+                )
+
+                Hairline()
+
+                SettingsActionRow(
+                    icon = Icons.Default.UploadFile,
+                    title = "Bank Reconciliation Centre",
+                    subtitle = "Match bank CSV/TSV statements against ledger and resolve variance",
+                    onClick = onOpenReconciliation,
+                )
+
+                Hairline()
+
+                SettingsActionRow(
+                    icon = Icons.Default.Notifications,
+                    title = "Recurring Bills & Subscriptions",
+                    subtitle = "Renewal calendar, monthly/annual cost, price history & archive",
+                    onClick = onOpenSubscriptions,
+                )
+
+                Hairline()
+
+                SettingsActionRow(
+                    icon = Icons.Default.PieChart,
+                    title = "Net Worth History & Assets",
+                    subtitle = "Currency-segregated balance sheet & manual valuations",
+                    onClick = onOpenNetWorth,
+                )
+
+                Hairline()
+
+                SettingsActionRow(
+                    icon = Icons.Default.Wallet,
                     title = "Manage Accounts & Wallets",
                     subtitle = "Configure bank accounts, credit cards, cash, and UPI",
                     onClick = onManageAccounts,
@@ -791,6 +881,57 @@ private fun MoreHubScreen(
                     subtitle = "Review and log unrecorded expenses from past days",
                     onClick = onOpenCatchUp,
                 )
+            }
+        }
+
+        // Notification Preferences & Quiet Hours
+        SectionLabel("NOTIFICATION PREFERENCES")
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            var dailyReminder by remember { mutableStateOf(app.settings.dailyReminderEnabled) }
+            var quietHours by remember { mutableStateOf(app.settings.quietHoursEnabled) }
+            var hideSensitive by remember { mutableStateOf(app.settings.hideSensitiveNotificationDetails) }
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Daily Money Check-in", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Remind to log expenses & upcoming bill due dates", style = MaterialTheme.typography.bodySmall, color = finance.muted)
+                    }
+                    Switch(
+                        checked = dailyReminder,
+                        onCheckedChange = {
+                            dailyReminder = it
+                            app.settings.dailyReminderEnabled = it
+                        },
+                    )
+                }
+                Hairline()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Quiet Hours (${app.settings.quietHoursStartHour}:00 – ${app.settings.quietHoursEndHour}:00)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Suppress non-urgent notifications during rest hours", style = MaterialTheme.typography.bodySmall, color = finance.muted)
+                    }
+                    Switch(
+                        checked = quietHours,
+                        onCheckedChange = {
+                            quietHours = it
+                            app.settings.quietHoursEnabled = it
+                        },
+                    )
+                }
+                Hairline()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Mask Lock-Screen Amounts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Hide exact monetary values on system lock screen", style = MaterialTheme.typography.bodySmall, color = finance.muted)
+                    }
+                    Switch(
+                        checked = hideSensitive,
+                        onCheckedChange = {
+                            hideSensitive = it
+                            app.settings.hideSensitiveNotificationDetails = it
+                        },
+                    )
+                }
             }
         }
 

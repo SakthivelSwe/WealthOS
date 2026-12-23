@@ -137,6 +137,10 @@ class AppSettings(context: Context) {
         get() = getSecret(KEY_SUPABASE_ACCESS_TOKEN)
         set(value) = putSecret(KEY_SUPABASE_ACCESS_TOKEN, value?.trim())
 
+    var supabaseRefreshToken: String?
+        get() = getSecret(KEY_SUPABASE_REFRESH_TOKEN)
+        set(value) = putSecret(KEY_SUPABASE_REFRESH_TOKEN, value?.trim())
+
     var lastSyncTimestamp: Long
         get() = prefs.getLong(KEY_LAST_SYNC_TIME, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_SYNC_TIME, value).apply()
@@ -144,6 +148,18 @@ class AppSettings(context: Context) {
     var lastSyncStatus: String
         get() = prefs.getString(KEY_LAST_SYNC_STATUS, "IDLE") ?: "IDLE"
         set(value) = prefs.edit().putString(KEY_LAST_SYNC_STATUS, value).apply()
+
+    var lastSyncConflictCount: Int
+        get() = prefs.getInt(KEY_LAST_SYNC_CONFLICT_COUNT, 0)
+        set(value) = prefs.edit().putInt(KEY_LAST_SYNC_CONFLICT_COUNT, value).apply()
+
+    var lastSyncError: String?
+        get() = prefs.getString(KEY_LAST_SYNC_ERROR, null)
+        set(value) = prefs.edit().putString(KEY_LAST_SYNC_ERROR, value).apply()
+
+    var lastSyncFailedTables: String?
+        get() = prefs.getString(KEY_LAST_SYNC_FAILED_TABLES, null)
+        set(value) = prefs.edit().putString(KEY_LAST_SYNC_FAILED_TABLES, value).apply()
 
     var autoVaultKey: String
         get() {
@@ -157,10 +173,14 @@ class AppSettings(context: Context) {
 
     fun clearAuthAndCloudState() {
         putSecret(KEY_SUPABASE_ACCESS_TOKEN, null)
+        putSecret(KEY_SUPABASE_REFRESH_TOKEN, null)
         prefs.edit()
             .remove(KEY_SUPABASE_USER_ID)
             .remove(KEY_SUPABASE_USER_EMAIL)
             .remove(KEY_LAST_SYNC_TIME)
+            .remove(KEY_LAST_SYNC_CONFLICT_COUNT)
+            .remove(KEY_LAST_SYNC_ERROR)
+            .remove(KEY_LAST_SYNC_FAILED_TABLES)
             .putString(KEY_LAST_SYNC_STATUS, "SIGNED_OUT")
             .apply()
     }
@@ -335,8 +355,12 @@ class AppSettings(context: Context) {
         private const val KEY_SUPABASE_USER_ID = "supabase_user_id"
         private const val KEY_SUPABASE_USER_EMAIL = "supabase_user_email"
         private const val KEY_SUPABASE_ACCESS_TOKEN = "supabase_access_token"
+        private const val KEY_SUPABASE_REFRESH_TOKEN = "supabase_refresh_token"
         private const val KEY_LAST_SYNC_TIME = "last_sync_time"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
+        private const val KEY_LAST_SYNC_CONFLICT_COUNT = "last_sync_conflict_count"
+        private const val KEY_LAST_SYNC_ERROR = "last_sync_error"
+        private const val KEY_LAST_SYNC_FAILED_TABLES = "last_sync_failed_tables"
         private const val KEY_AUTO_VAULT_KEY = "auto_vault_key"
         private const val KEY_LAST_BACKUP_TIME = "last_backup_time"
         private const val KEY_LAST_BACKUP_STATUS = "last_backup_status"

@@ -257,11 +257,14 @@ class InsightsViewModel(
             }
 
             // Planned monthly savings contribution aligns with monthly cash flow breakdown,
-            // avoiding distortion from lifetime accumulated savings balances.
+            // avoiding distortion from lifetime accumulated savings balances or foreign currencies.
+            val activeCurrencyCode = settings.currency.code
             val totalSavingsMinor = goals
-                .filter { it.currentAmountMinor < it.targetAmountMinor }
+                .filter { it.currency.equals(activeCurrencyCode, ignoreCase = true) && it.currentAmountMinor < it.targetAmountMinor }
                 .sumOf { minOf(it.targetAmountMinor - it.currentAmountMinor, it.plannedMonthlyContributionMinor) }
-            val totalEmisMinor = debts.sumOf { it.expectedMonthlyPaymentMinor }
+            val totalEmisMinor = debts
+                .filter { it.currency.equals(activeCurrencyCode, ignoreCase = true) }
+                .sumOf { it.expectedMonthlyPaymentMinor }
 
             InsightsUiState(
                 currency = settings.currency,

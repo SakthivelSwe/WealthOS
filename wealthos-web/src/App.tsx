@@ -15,6 +15,10 @@ const LedgerPage = lazy(() => import('./components/ledger/LedgerPage').then(m =>
 const InsightsPage = lazy(() => import('./components/insights/InsightsPage').then(m => ({ default: m.InsightsPage })));
 const PlansPage = lazy(() => import('./components/plans/PlansPage').then(m => ({ default: m.PlansPage })));
 const LifeEventsPage = lazy(() => import('./components/life-events/LifeEventsPage').then(m => ({ default: m.LifeEventsPage })));
+const CashFlowPage = lazy(() => import('./components/v21/CashFlowPage').then(m => ({ default: m.CashFlowPage })));
+const ReconciliationPage = lazy(() => import('./components/v21/ReconciliationPage').then(m => ({ default: m.ReconciliationPage })));
+const SubscriptionsPage = lazy(() => import('./components/v21/SubscriptionsPage').then(m => ({ default: m.SubscriptionsPage })));
+const NetWorthPage = lazy(() => import('./components/v21/NetWorthPage').then(m => ({ default: m.NetWorthPage })));
 const NotificationsPage = lazy(() => import('./components/notifications/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 
@@ -51,6 +55,10 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
     { label: 'Accounts & Wallets', path: '/accounts', shortcut: 'G A' },
     { label: 'Plans, Budgets & Goals', path: '/plans', shortcut: 'G P' },
     { label: 'Life Events & Marriage Planner', path: '/life-events', shortcut: 'G E' },
+    { label: 'Cash-Flow Forecasting', path: '/cash-flow', shortcut: 'G F' },
+    { label: 'Bank Reconciliation Centre', path: '/reconciliation', shortcut: 'G R' },
+    { label: 'Bills & Subscriptions', path: '/subscriptions', shortcut: 'G B' },
+    { label: 'Net Worth & Assets', path: '/net-worth', shortcut: 'G W' },
     { label: 'Insights & AI Coach', path: '/insights', shortcut: 'G I' },
     { label: 'Notifications', path: '/notifications', shortcut: 'G N' },
     { label: 'Settings & Encrypted Backup', path: '/settings', shortcut: 'G S' },
@@ -80,9 +88,11 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
         </div>
         <div className="command-results">
           {commands.map((cmd, i) => (
-            <div
+            <button
               key={cmd.path + cmd.label}
+              type="button"
               className={`command-item ${i === selected ? 'selected' : ''}`}
+              style={{ width: '100%', textAlign: 'left', border: 'none', background: i === selected ? undefined : 'transparent' }}
               onClick={() => { navigate(cmd.path); onClose(); }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -90,7 +100,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
                 <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{cmd.label}</span>
               </div>
               {cmd.shortcut && <span className="hud-kbd">{cmd.shortcut}</span>}
-            </div>
+            </button>
           ))}
           {commands.length === 0 && (
             <div style={{ padding: '16px 20px', color: 'var(--text-tertiary)', fontSize: '0.88rem' }}>
@@ -180,6 +190,10 @@ function ProtectedLayout() {
             <Route path="/plans" element={<PlansPage />} />
             <Route path="/horizons" element={<PlansPage />} />
             <Route path="/life-events" element={<LifeEventsPage />} />
+            <Route path="/cash-flow" element={<CashFlowPage />} />
+            <Route path="/reconciliation" element={<ReconciliationPage />} />
+            <Route path="/subscriptions" element={<SubscriptionsPage />} />
+            <Route path="/net-worth" element={<NetWorthPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/config" element={<SettingsPage />} />

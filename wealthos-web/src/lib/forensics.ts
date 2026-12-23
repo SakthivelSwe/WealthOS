@@ -257,7 +257,15 @@ export function analyzeCycleForensics(params: {
       continue;
     }
 
-    // Debit (EXPENSE or TRANSFER)
+    // Self-transfers between user's own accounts never count as cash burn,
+    // while external UPI P2A / family transfers are categorized under TRANSFERS_FRIENDS_FAMILY (§7 / A.6).
+    const isOwnAccountTransfer =
+      t.type === 'TRANSFER' && (Boolean((t as any).to_account_id) || Boolean((t as any).isSelfTransfer));
+    if (isOwnAccountTransfer) {
+      continue;
+    }
+
+    // Expense debit
     totalDebitsPaise += t.amountMinor;
 
     if (t.local_date <= sevenDaysEndDate) {

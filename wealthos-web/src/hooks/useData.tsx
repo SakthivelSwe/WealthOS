@@ -32,8 +32,12 @@ import type {
   LifeEventLoanOffer,
   LifeEventAttachment,
   DbEventPaymentKind,
+  NetWorthValuation,
+  ReconciliationSession,
+  SyncStateSnapshot,
 } from '../types';
 import { DEFAULT_CATEGORIES as SEED_CATEGORIES, sanitizeCategories } from '../types';
+import { computeNetWorthByCurrency, type CurrencyNetWorthBreakdown } from '../lib/netWorth';
 import { getSampleSeedData } from '../lib/mockData';
 import { isWithinPaydayWindow, type CycleDefinition } from '../lib/cycle';
 import {
@@ -115,12 +119,17 @@ interface DataContextType {
   lifeEventFundingScenarios: LifeEventFundingScenario[];
   lifeEventLoanOffers: LifeEventLoanOffer[];
   lifeEventAttachments: LifeEventAttachment[];
+  netWorthValuations: NetWorthValuation[];
+  reconciliationSessions: ReconciliationSession[];
+  netWorthByCurrency: CurrencyNetWorthBreakdown[];
   dailyUpiMeter: DailyUpiMeter;
   isSurvivalMode: boolean;
   survivalDailyCapPaise: number | null;
   isSalaryWindowActive: boolean;
   cloudConnected: boolean;
   syncError: string | null;
+  syncState: SyncStateSnapshot;
+  flushOutbox: () => Promise<void>;
   clearSyncError: () => void;
   loading: boolean;
   refresh: () => Promise<void>;
@@ -137,6 +146,13 @@ interface DataContextType {
   updateDebt: (id: string, updates: Partial<Debt>) => Promise<void>;
   addChitFund: (chit: Omit<ChitFund, 'user_id'>) => Promise<void>;
   addRecurring: (rec: Omit<RecurringTransaction, 'user_id'>) => Promise<void>;
+  updateRecurring: (id: string, updates: Partial<RecurringTransaction>) => Promise<void>;
+  deleteRecurring: (id: string) => Promise<void>;
+  upsertNetWorthValuation: (valuation: Omit<NetWorthValuation, 'user_id'>) => Promise<void>;
+  deleteNetWorthValuation: (id: string) => Promise<void>;
+  upsertReconciliationSession: (session: Omit<ReconciliationSession, 'user_id'>) => Promise<void>;
+  deleteReconciliationSession: (id: string) => Promise<void>;
+  runDeterministicNotifications: () => Promise<void>;
   addBudget: (budget: Omit<Budget, 'user_id'>) => Promise<void>;
   upsertMonthlyPlan: (plan: Omit<MonthlyPlan, 'user_id'>) => Promise<void>;
   updateCategoryBudget: (categoryId: string, limitMinor: number | null) => Promise<void>;
@@ -249,10 +265,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [lifeEventFundingScenarios, setLifeEventFundingScenarios] = useState<LifeEventFundingScenario[]>([]);
   const [lifeEventLoanOffers, setLifeEventLoanOffers] = useState<LifeEventLoanOffer[]>([]);
   const [lifeEventAttachments, setLifeEventAttachments] = useState<LifeEventAttachment[]>([]);
+  const [netWorthValuations, setNetWorthValuations] = useState<NetWorthValuation[]>([]);
+  const [reconciliationSessions, setReconciliationSessions] = useState<ReconciliationSession[]>([]);
   const [cloudConnected, setCloudConnected] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncState, setSyncState] = useState<SyncStateSnapshot>(() => ({
+    status: typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'SYNCED',
+    lastSyncedAt: null,
+    pendingCount: 0,
+    conflictCount: 0,
+    errorMessage: null,
+  }));
   const [loading, setLoading] = useState(true);
-  const clearSyncError = useCallback(() => setSyncError(null), []);
+  const clearSyncError = useCallback(() => {
+    setSyncError(null);
+    setSyncState(prev => ({ ...prev, errorMessage: null }));
+  }, []);
 
   const defaultFinancialProfile: UserFinancialProfile = useMemo(() => ({
     user_id: userId,
@@ -386,6 +414,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setLifeEventFundingScenarios(getLocal('lifeEventFundingScenarios', []));
         setLifeEventLoanOffers(getLocal('lifeEventLoanOffers', []));
         setLifeEventAttachments(getLocal('lifeEventAttachments', []));
+        setNetWorthValuations(getLocal('netWorthValuations', []));
+        setReconciliationSessions(getLocal('reconciliationSessions', []));
       }
       setCloudConnected(false);
       setLoading(false);
@@ -419,7 +449,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const [
           accts, txns, entries, cats, gls, dts, chts, recs, bdgs, sttgs, notifs,
           cycles, profile, funds, mnds, rules, plans,
-          leEvents, leDates, leCats, leCatBudgets, leVendors, leExpenses, lePayments, leContribs, leSavings, leScenarios, leLoanOffers, leAttachments
+          leEvents, leDates, leCats, leCatBudgets, leVendors, leExpenses, lePayments, leContribs, leSavings, leScenarios, leLoanOffers, leAttachments,
+          nwVals, reconSess
         ] = await Promise.allSettled([
           supabase.from('user_accounts').select('*').eq('user_id', userId).eq('archived', false).order('name'),
           fetchAllRows((from, to) => supabase.from('user_transactions').select('*').eq('user_id', userId).is('deleted_at', null).order('local_date', { ascending: false }).range(from, to)),
@@ -428,7 +459,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           supabase.from('user_goals').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
           supabase.from('user_debts').select('*').eq('user_id', userId).eq('archived', false).order('created_at', { ascending: false }),
           supabase.from('user_chit_funds').select('*').eq('user_id', userId).eq('active', true).order('created_at', { ascending: false }),
-          supabase.from('user_recurring_transactions').select('*').eq('user_id', userId).eq('active', true).order('next_run_date'),
+          supabase.from('user_recurring_transactions').select('*').eq('user_id', userId).order('next_run_date'),
           supabase.from('user_budgets').select('*').eq('user_id', userId).eq('active', true),
           supabase.from('user_settings').select('*').eq('user_id', userId).single(),
           supabase.from('user_notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
@@ -450,6 +481,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
           supabase.from('life_event_funding_scenarios').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
           supabase.from('life_event_loan_offers').select('*').eq('user_id', userId).is('deleted_at', null).order('updated_at', { ascending: false }),
           supabase.from('life_event_attachments').select('*').eq('user_id', userId).is('deleted_at', null).order('created_at', { ascending: false }),
+          supabase.from('user_net_worth_valuations').select('*').eq('user_id', userId).is('deleted_at', null).order('valuation_date', { ascending: false }),
+          supabase.from('user_reconciliation_sessions').select('*').eq('user_id', userId).is('deleted_at', null).order('statement_end_date', { ascending: false }),
         ]);
 
         if (accts.status === 'fulfilled' && accts.value.data) {
@@ -586,6 +619,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
           setLifeEventAttachments(leAttachments.value.data);
           setLocal('lifeEventAttachments', leAttachments.value.data);
         }
+        if (nwVals.status === 'fulfilled' && nwVals.value.data) {
+          setNetWorthValuations(nwVals.value.data);
+          setLocal('netWorthValuations', nwVals.value.data);
+        }
+        if (reconSess.status === 'fulfilled' && reconSess.value.data) {
+          setReconciliationSessions(reconSess.value.data);
+          setLocal('reconciliationSessions', reconSess.value.data);
+        }
+        const pendingCountNow = getLocal<any[]>('outbox', []).length;
+        setSyncState(prev => ({
+          ...prev,
+          status: !navigator.onLine ? 'OFFLINE' : (pendingCountNow > 0 ? 'PENDING' : (supabaseLoaded ? 'SYNCED' : prev.status)),
+          lastSyncedAt: supabaseLoaded ? Date.now() : prev.lastSyncedAt,
+          pendingCount: pendingCountNow,
+        }));
       } catch (err) {
         console.warn('Supabase fetch notice, falling back to local storage:', err);
       }
@@ -679,6 +727,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLifeEventFundingScenarios(getLocal('lifeEventFundingScenarios', []));
       setLifeEventLoanOffers(getLocal('lifeEventLoanOffers', []));
       setLifeEventAttachments(getLocal('lifeEventAttachments', []));
+      setNetWorthValuations(getLocal('netWorthValuations', []));
+      setReconciliationSessions(getLocal('reconciliationSessions', []));
     } else {
       // Supabase is active: Ensure default categories, settings, profile and welcome notification if new
       if (loadedCatsCount === 0) {
@@ -758,6 +808,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_funding_scenarios', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_loan_offers', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'life_event_attachments', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'user_net_worth_valuations', filter: `user_id=eq.${userId}` }, () => fetchAll())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'user_reconciliation_sessions', filter: `user_id=eq.${userId}` }, () => fetchAll())
         .subscribe((status) => {
           console.log('[Supabase Realtime] Channel status:', status);
         });
@@ -768,6 +820,133 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [userId, isDemo, fetchAll]);
 
+  // Persistent offline outbox & sync status tracker
+  interface OutboxItem {
+    id: string;
+    table: string;
+    op: 'insert' | 'upsert' | 'update' | 'delete';
+    payload: any;
+    matchId?: string;
+    label: string;
+    createdAt: number;
+  }
+
+  const enqueueOutbox = useCallback((item: OutboxItem) => {
+    const existing = getLocal<OutboxItem[]>('outbox', []);
+    const filtered = existing.filter(x => x.id !== item.id);
+    const updated = [...filtered, item];
+    setLocal('outbox', updated);
+    setSyncState(prev => ({
+      ...prev,
+      status: typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'PENDING',
+      pendingCount: updated.length,
+    }));
+  }, [getLocal, setLocal]);
+
+  const flushOutbox = useCallback(async () => {
+    if (isDemo || !isSupabaseConfigured || !userId || userId === 'guest_user') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncState(prev => ({ ...prev, status: 'OFFLINE' }));
+      return;
+    }
+    const queue = getLocal<OutboxItem[]>('outbox', []);
+    if (queue.length === 0) return;
+
+    const remaining: OutboxItem[] = [];
+    const failedTables: string[] = [];
+    let lastErr: string | null = null;
+
+    for (const item of queue) {
+      try {
+        let error: any = null;
+        if (item.op === 'insert') {
+          ({ error } = await supabase.from(item.table).insert(item.payload));
+        } else if (item.op === 'upsert') {
+          ({ error } = await supabase.from(item.table).upsert(item.payload));
+        } else if (item.op === 'update' && item.matchId) {
+          ({ error } = await supabase.from(item.table).update(item.payload).eq('id', item.matchId).eq('user_id', userId));
+        } else if (item.op === 'delete' && item.matchId) {
+          ({ error } = await supabase.from(item.table).delete().eq('id', item.matchId).eq('user_id', userId));
+        }
+        if (error) {
+          remaining.push(item);
+          failedTables.push(item.table);
+          lastErr = `${item.label}: ${error.message}`;
+        }
+      } catch (e: any) {
+        remaining.push(item);
+        failedTables.push(item.table);
+        lastErr = `${item.label}: ${e?.message || 'network error'}`;
+      }
+    }
+
+    setLocal('outbox', remaining);
+    setSyncState(prev => ({
+      ...prev,
+      status: remaining.length === 0 ? 'SYNCED' : (typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'FAILED'),
+      lastSyncedAt: remaining.length === 0 ? Date.now() : prev.lastSyncedAt,
+      pendingCount: remaining.length,
+      errorMessage: lastErr ? `${lastErr}${failedTables.length ? ` (${Array.from(new Set(failedTables)).join(', ')})` : ''}` : null,
+    }));
+    if (lastErr) setSyncError(lastErr);
+    else setSyncError(null);
+  }, [isDemo, userId, getLocal, setLocal]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = () => {
+      setSyncState(prev => ({ ...prev, status: prev.pendingCount > 0 ? 'PENDING' : 'SYNCED' }));
+      flushOutbox().then(() => fetchAll(), () => {});
+    };
+    const onOffline = () => {
+      setSyncState(prev => ({ ...prev, status: 'OFFLINE' }));
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [flushOutbox, fetchAll]);
+
+  const cloudWrite = useCallback(async (
+    op: () => PromiseLike<{ error: any }>,
+    label: string,
+    outboxSpec?: Omit<OutboxItem, 'createdAt'>
+  ) => {
+    if (isDemo || !isSupabaseConfigured || userId === 'guest_user') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (outboxSpec) enqueueOutbox({ ...outboxSpec, createdAt: Date.now() });
+      setSyncState(prev => ({ ...prev, status: 'OFFLINE', errorMessage: `${label}: offline — queued for sync` }));
+      return;
+    }
+    try {
+      const { error } = await op();
+      if (error) {
+        const msg = `${label}: ${error.message}`;
+        setSyncError(msg);
+        if (outboxSpec) enqueueOutbox({ ...outboxSpec, createdAt: Date.now() });
+        setSyncState(prev => ({ ...prev, status: 'FAILED', errorMessage: msg }));
+      } else {
+        setSyncState(prev => ({
+          ...prev,
+          status: prev.pendingCount > 0 ? 'PENDING' : 'SYNCED',
+          lastSyncedAt: Date.now(),
+          errorMessage: null,
+        }));
+      }
+    } catch (e: any) {
+      const msg = `${label}: ${e?.message || 'network error'}`;
+      setSyncError(msg);
+      if (outboxSpec) enqueueOutbox({ ...outboxSpec, createdAt: Date.now() });
+      setSyncState(prev => ({
+        ...prev,
+        status: typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'FAILED',
+        errorMessage: msg,
+      }));
+    }
+  }, [isDemo, userId, enqueueOutbox]);
+
   // CRUD operations
   const addAccount = useCallback(async (account: Omit<Account, 'user_id'>) => {
     const { current_balance_minor: _derivedBalance, ...dbAccountFields } = account as any;
@@ -777,51 +956,41 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('accounts', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_accounts').insert(newAccount);
-      if (error) {
-        console.warn('Supabase insert account failed, stored in local cache:', error.message);
-      }
-    } catch (e) {
-      console.warn('Saved to local storage, cloud sync pending:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_accounts').insert(newAccount),
+      'Save account',
+      { id: `acc_${newAccount.id}`, table: 'user_accounts', op: 'upsert', payload: newAccount, label: 'Save account' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const updateAccount = useCallback(async (id: string, updates: Partial<Account>) => {
     const { current_balance_minor: _derivedBalance, ...dbUpdates } = updates as any;
+    const patch = { ...dbUpdates, updated_at: Date.now() };
     setAccounts(prev => {
-      const updated = prev.map(a => a.id === id ? { ...a, ...dbUpdates, updated_at: Date.now() } : a);
+      const updated = prev.map(a => a.id === id ? { ...a, ...patch } : a);
       setLocal('accounts', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_accounts').update({ ...dbUpdates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
-      if (error) {
-        console.warn('Supabase update account failed:', error.message);
-      }
-    } catch (e) {
-      console.warn('Updated in local storage, cloud sync pending:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_accounts').update(patch).eq('id', id).eq('user_id', userId),
+      'Update account',
+      { id: `acc_upd_${id}`, table: 'user_accounts', op: 'update', matchId: id, payload: patch, label: 'Update account' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const deleteAccount = useCallback(async (id: string) => {
+    const patch = { archived: true, updated_at: Date.now() };
     setAccounts(prev => {
       const updated = prev.filter(a => a.id !== id);
       setLocal('accounts', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_accounts').update({ archived: true, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
-      if (error) {
-        console.warn('Supabase delete account failed:', error.message);
-      }
-    } catch (e) {
-      console.warn('Deleted locally, cloud sync pending:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_accounts').update(patch).eq('id', id).eq('user_id', userId),
+      'Archive account',
+      { id: `acc_del_${id}`, table: 'user_accounts', op: 'update', matchId: id, payload: patch, label: 'Archive account' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const addTransaction = useCallback(async (txn: Omit<Transaction, 'user_id'>, entries: Omit<JournalEntry, 'user_id'>[]) => {
     const newTxn: Transaction = { ...txn, user_id: userId };
@@ -847,24 +1016,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
       });
     }
 
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
+    if (isDemo || !isSupabaseConfigured || userId === 'guest_user') return;
+    await cloudWrite(async () => {
       const { error: txnErr } = await supabase.from('user_transactions').insert(newTxn);
-      if (txnErr) {
-        console.warn('Supabase insert transaction error:', txnErr.message);
-        return;
-      }
+      if (txnErr) return { error: txnErr };
       if (newEntries.length > 0) {
         const { error: jeErr } = await supabase.from('user_journal_entries').insert(newEntries);
         if (jeErr) {
-          console.warn('Supabase insert journal entries error:', jeErr.message);
           await supabase.from('user_transactions').delete().eq('id', newTxn.id).eq('user_id', userId).then(() => {}, () => {});
+          return { error: jeErr };
         }
       }
-    } catch (e) {
-      console.warn('Transaction stored locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+      return { error: null };
+    }, 'Save transaction', {
+      id: `txn_${newTxn.id}`,
+      table: 'user_transactions',
+      op: 'upsert',
+      payload: newTxn,
+      label: 'Save transaction',
+    });
+  }, [userId, isDemo, setLocal, cloudWrite]);
 
   const updateTransaction = useCallback(async (id: string, updates: Partial<Transaction>, entries?: Omit<JournalEntry, 'user_id'>[]) => {
     const normalizedEntries: JournalEntry[] | undefined = entries?.map(e => {
@@ -890,40 +1061,31 @@ export function DataProvider({ children }: { children: ReactNode }) {
       });
     }
 
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
+    if (isDemo || !isSupabaseConfigured || userId === 'guest_user') return;
+    await cloudWrite(async () => {
       const { error: txnErr } = await supabase.from('user_transactions').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
-      if (txnErr) {
-        console.warn('Supabase update transaction error:', txnErr.message);
-        return;
-      }
-
+      if (txnErr) return { error: txnErr };
       if (normalizedEntries !== undefined) {
         const { error: rpcErr } = await supabase.rpc('replace_journal_entries', {
           p_user_id: userId,
           p_txn_id: id,
           p_entries: normalizedEntries,
         });
-
         if (rpcErr) {
-          console.warn('replace_journal_entries RPC failed, falling back to delete+insert:', rpcErr.message);
           const { error: delErr } = await supabase.from('user_journal_entries').delete().eq('txn_id', id).eq('user_id', userId);
-          if (delErr) {
-            console.warn('Supabase delete old journal entries error:', delErr.message);
-          } else if (normalizedEntries.length > 0) {
+          if (delErr) return { error: delErr };
+          if (normalizedEntries.length > 0) {
             const { error: insErr } = await supabase.from('user_journal_entries').insert(normalizedEntries);
-            if (insErr) {
-              console.warn('Supabase insert replacement journal entries error:', insErr.message);
-            }
+            if (insErr) return { error: insErr };
           }
         }
       }
-    } catch (e) {
-      console.warn('Transaction updated locally, cloud sync pending:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+      return { error: null };
+    }, 'Update transaction');
+  }, [userId, isDemo, setLocal, cloudWrite]);
 
   const deleteTransaction = useCallback(async (id: string) => {
+    const patch = { deleted_at: Date.now(), updated_at: Date.now() };
     setTransactions(prev => {
       const updated = prev.filter(t => t.id !== id);
       setLocal('transactions', updated);
@@ -934,20 +1096,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('journalEntries', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error: txnErr } = await supabase.from('user_transactions').update({ deleted_at: Date.now(), updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
-      if (txnErr) {
-        console.warn('Supabase soft-delete transaction error:', txnErr.message);
-      }
+    if (isDemo || !isSupabaseConfigured || userId === 'guest_user') return;
+    await cloudWrite(async () => {
+      const { error: txnErr } = await supabase.from('user_transactions').update(patch).eq('id', id).eq('user_id', userId);
+      if (txnErr) return { error: txnErr };
       const { error: jeErr } = await supabase.from('user_journal_entries').delete().eq('txn_id', id).eq('user_id', userId);
-      if (jeErr) {
-        console.warn('Supabase delete journal entries error:', jeErr.message);
-      }
-    } catch (e) {
-      console.warn('Transaction deleted locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+      return { error: jeErr };
+    }, 'Delete transaction', {
+      id: `txn_del_${id}`,
+      table: 'user_transactions',
+      op: 'update',
+      matchId: id,
+      payload: patch,
+      label: 'Delete transaction',
+    });
+  }, [userId, isDemo, setLocal, cloudWrite]);
 
   const addGoal = useCallback(async (goal: Omit<Goal, 'user_id'>) => {
     const newGoal: Goal = { ...goal, user_id: userId };
@@ -956,29 +1119,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('goals', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_goals').insert(newGoal);
-      if (error) console.warn('Supabase insert goal error:', error.message);
-    } catch (e) {
-      console.warn('Goal saved locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_goals').insert(newGoal),
+      'Save goal',
+      { id: `goal_${newGoal.id}`, table: 'user_goals', op: 'upsert', payload: newGoal, label: 'Save goal' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const updateGoal = useCallback(async (id: string, updates: Partial<Goal>) => {
+    const patch = { ...updates, updated_at: Date.now() };
     setGoals(prev => {
-      const updated = prev.map(g => g.id === id ? { ...g, ...updates, updated_at: Date.now() } : g);
+      const updated = prev.map(g => g.id === id ? { ...g, ...patch } : g);
       setLocal('goals', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_goals').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
-      if (error) console.warn('Supabase update goal error:', error.message);
-    } catch (e) {
-      console.warn('Goal updated locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_goals').update(patch).eq('id', id).eq('user_id', userId),
+      'Update goal',
+      { id: `goal_upd_${id}`, table: 'user_goals', op: 'update', matchId: id, payload: patch, label: 'Update goal' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const addDebt = useCallback(async (debt: Omit<Debt, 'user_id'>) => {
     const newDebt: Debt = { ...debt, user_id: userId };
@@ -987,29 +1147,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('debts', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_debts').insert(newDebt);
-      if (error) console.warn('Supabase insert debt error:', error.message);
-    } catch (e) {
-      console.warn('Debt saved locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_debts').insert(newDebt),
+      'Save debt',
+      { id: `debt_${newDebt.id}`, table: 'user_debts', op: 'upsert', payload: newDebt, label: 'Save debt' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const updateDebt = useCallback(async (id: string, updates: Partial<Debt>) => {
+    const patch = { ...updates, updated_at: Date.now() };
     setDebts(prev => {
-      const updated = prev.map(d => d.id === id ? { ...d, ...updates, updated_at: Date.now() } : d);
+      const updated = prev.map(d => d.id === id ? { ...d, ...patch } : d);
       setLocal('debts', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_debts').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
-      if (error) console.warn('Supabase update debt error:', error.message);
-    } catch (e) {
-      console.warn('Debt updated locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_debts').update(patch).eq('id', id).eq('user_id', userId),
+      'Update debt',
+      { id: `debt_upd_${id}`, table: 'user_debts', op: 'update', matchId: id, payload: patch, label: 'Update debt' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const addChitFund = useCallback(async (chit: Omit<ChitFund, 'user_id'>) => {
     const newChit: ChitFund = { ...chit, user_id: userId };
@@ -1018,14 +1175,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('chitFunds', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_chit_funds').insert(newChit);
-      if (error) console.warn('Supabase insert chit fund error:', error.message);
-    } catch (e) {
-      console.warn('Chit fund saved locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_chit_funds').insert(newChit),
+      'Save chit fund',
+      { id: `chit_${newChit.id}`, table: 'user_chit_funds', op: 'upsert', payload: newChit, label: 'Save chit fund' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const addRecurring = useCallback(async (rec: Omit<RecurringTransaction, 'user_id'>) => {
     const newRec: RecurringTransaction = { ...rec, user_id: userId };
@@ -1034,14 +1189,111 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('recurringTxns', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_recurring_transactions').insert(newRec);
-      if (error) console.warn('Supabase insert recurring txn error:', error.message);
-    } catch (e) {
-      console.warn('Recurring txn saved locally:', e);
+    await cloudWrite(
+      () => supabase.from('user_recurring_transactions').insert(newRec),
+      'Save recurring bill',
+      { id: `rec_${newRec.id}`, table: 'user_recurring_transactions', op: 'upsert', payload: newRec, label: 'Save recurring bill' }
+    );
+  }, [userId, setLocal, cloudWrite]);
+
+  const updateRecurring = useCallback(async (id: string, updates: Partial<RecurringTransaction>) => {
+    const nowTs = Date.now();
+    let updatedRow: RecurringTransaction | null = null;
+    setRecurringTxns(prev => {
+      const updated = prev.map(r => {
+        if (r.id !== id) return r;
+        let nextHistory = r.price_history || [];
+        let lastAmt = r.last_amount_minor ?? null;
+        if (updates.amount_minor !== undefined && updates.amount_minor !== r.amount_minor) {
+          lastAmt = r.amount_minor;
+          nextHistory = [...nextHistory, { date: localDateIso(), old_amount_minor: r.amount_minor, new_amount_minor: updates.amount_minor }];
+        }
+        updatedRow = { ...r, ...updates, last_amount_minor: lastAmt, price_history: nextHistory, updated_at: nowTs };
+        return updatedRow;
+      });
+      setLocal('recurringTxns', updated);
+      return updated;
+    });
+    if (updatedRow) {
+      const rowToSync = updatedRow;
+      await cloudWrite(
+        () => supabase.from('user_recurring_transactions').upsert(rowToSync),
+        'Update recurring bill',
+        { id: `rec_upd_${id}`, table: 'user_recurring_transactions', op: 'upsert', payload: rowToSync, label: 'Update recurring bill' }
+      );
     }
-  }, [userId, isDemo, setLocal]);
+  }, [setLocal, cloudWrite]);
+
+  const deleteRecurring = useCallback(async (id: string) => {
+    const nowTs = Date.now();
+    const patch = { deleted_at: nowTs, active: false, updated_at: nowTs };
+    setRecurringTxns(prev => {
+      const updated = prev.filter(r => r.id !== id);
+      setLocal('recurringTxns', updated);
+      return updated;
+    });
+    await cloudWrite(
+      () => supabase.from('user_recurring_transactions').update(patch).eq('id', id).eq('user_id', userId),
+      'Delete recurring bill',
+      { id: `rec_del_${id}`, table: 'user_recurring_transactions', op: 'update', matchId: id, payload: patch, label: 'Delete recurring bill' }
+    );
+  }, [userId, setLocal, cloudWrite]);
+
+  const upsertNetWorthValuation = useCallback(async (valuation: Omit<NetWorthValuation, 'user_id'>) => {
+    const row: NetWorthValuation = { ...valuation, user_id: userId, updated_at: Date.now() };
+    setNetWorthValuations(prev => {
+      const updated = [row, ...prev.filter(v => v.id !== row.id)];
+      setLocal('netWorthValuations', updated);
+      return updated;
+    });
+    await cloudWrite(
+      () => supabase.from('user_net_worth_valuations').upsert(row),
+      'Save net worth valuation',
+      { id: `nwv_${row.id}`, table: 'user_net_worth_valuations', op: 'upsert', payload: row, label: 'Save net worth valuation' }
+    );
+  }, [userId, setLocal, cloudWrite]);
+
+  const deleteNetWorthValuation = useCallback(async (id: string) => {
+    const patch = { deleted_at: Date.now(), updated_at: Date.now() };
+    setNetWorthValuations(prev => {
+      const updated = prev.filter(v => v.id !== id);
+      setLocal('netWorthValuations', updated);
+      return updated;
+    });
+    await cloudWrite(
+      () => supabase.from('user_net_worth_valuations').update(patch).eq('id', id).eq('user_id', userId),
+      'Delete net worth valuation',
+      { id: `nwv_del_${id}`, table: 'user_net_worth_valuations', op: 'update', matchId: id, payload: patch, label: 'Delete net worth valuation' }
+    );
+  }, [userId, setLocal, cloudWrite]);
+
+  const upsertReconciliationSession = useCallback(async (session: Omit<ReconciliationSession, 'user_id'>) => {
+    const row: ReconciliationSession = { ...session, user_id: userId, updated_at: Date.now() };
+    setReconciliationSessions(prev => {
+      const updated = [row, ...prev.filter(s => s.id !== row.id)];
+      setLocal('reconciliationSessions', updated);
+      return updated;
+    });
+    await cloudWrite(
+      () => supabase.from('user_reconciliation_sessions').upsert(row),
+      'Save reconciliation session',
+      { id: `recs_${row.id}`, table: 'user_reconciliation_sessions', op: 'upsert', payload: row, label: 'Save reconciliation session' }
+    );
+  }, [userId, setLocal, cloudWrite]);
+
+  const deleteReconciliationSession = useCallback(async (id: string) => {
+    const patch = { deleted_at: Date.now(), updated_at: Date.now() };
+    setReconciliationSessions(prev => {
+      const updated = prev.filter(s => s.id !== id);
+      setLocal('reconciliationSessions', updated);
+      return updated;
+    });
+    await cloudWrite(
+      () => supabase.from('user_reconciliation_sessions').update(patch).eq('id', id).eq('user_id', userId),
+      'Delete reconciliation session',
+      { id: `recs_del_${id}`, table: 'user_reconciliation_sessions', op: 'update', matchId: id, payload: patch, label: 'Delete reconciliation session' }
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const addBudget = useCallback(async (budget: Omit<Budget, 'user_id'>) => {
     const newBudget: Budget = { ...budget, user_id: userId };
@@ -1050,14 +1302,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('budgets', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_budgets').insert(newBudget);
-      if (error) console.warn('Supabase insert budget error:', error.message);
-    } catch (e) {
-      console.warn('Budget saved locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(() => supabase.from('user_budgets').insert(newBudget), 'Save budget');
+  }, [userId, setLocal, cloudWrite]);
 
   const upsertMonthlyPlan = useCallback(async (plan: Omit<MonthlyPlan, 'user_id'>) => {
     const newPlan: MonthlyPlan = { ...plan, user_id: userId };
@@ -1067,14 +1313,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('monthlyPlans', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_monthly_plans').upsert(newPlan);
-      if (error) console.warn('Supabase upsert monthly plan error:', error.message);
-    } catch (e) {
-      console.warn('Monthly plan saved locally:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(() => supabase.from('user_monthly_plans').upsert(newPlan), 'Save monthly plan');
+  }, [userId, setLocal, cloudWrite]);
 
   const updateCategoryBudget = useCallback(async (categoryId: string, limitMinor: number | null) => {
     const savedBudgets = getLocal<Record<string, number>>('category_budgets', {});
@@ -1124,14 +1364,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('settings', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('user_settings').upsert({ ...updates, user_id: userId, updated_at: Date.now() });
-      if (error) console.warn('Supabase upsert settings error:', error.message);
-    } catch (e) {
-      console.warn('Settings updated locally:', e);
-    }
-  }, [userId, isDemo, user?.phone, setLocal]);
+    await cloudWrite(
+      () => supabase.from('user_settings').upsert({ ...updates, user_id: userId, updated_at: Date.now() }),
+      'Update settings'
+    );
+  }, [userId, user?.phone, setLocal, cloudWrite]);
 
   const markNotificationRead = useCallback(async (id: string) => {
     setNotifications(prev => {
@@ -1172,41 +1409,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('salaryCycles', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('salary_cycles').upsert(newCycle);
-      if (error) console.warn('Supabase upsert salary_cycle failed:', error.message);
-    } catch (e) {
-      console.warn('Salary cycle saved locally, sync pending:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(() => supabase.from('salary_cycles').upsert(newCycle), 'Save salary cycle');
+  }, [userId, setLocal, cloudWrite]);
 
   const updateFinancialProfile = useCallback(async (updates: Partial<UserFinancialProfile>) => {
-    setFinancialProfile(prev => {
-      const base = prev || defaultFinancialProfile;
-      const updated: UserFinancialProfile = {
-        ...base,
-        ...updates,
-        user_id: userId,
-        updated_at: Date.now(),
-      };
-      setLocal('financialProfile', updated);
-      return updated;
-    });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const profileRow = {
-        ...(financialProfile || defaultFinancialProfile),
-        ...updates,
-        user_id: userId,
-        updated_at: Date.now(),
-      };
-      const { error } = await supabase.from('user_financial_profiles').upsert(profileRow);
-      if (error) console.warn('Supabase upsert financial_profile failed:', error.message);
-    } catch (e) {
-      console.warn('Financial profile saved locally, sync pending:', e);
-    }
-  }, [userId, isDemo, financialProfile, defaultFinancialProfile, setLocal]);
+    const profileRow = {
+      ...(financialProfile || defaultFinancialProfile),
+      ...updates,
+      user_id: userId,
+      updated_at: Date.now(),
+    };
+    setFinancialProfile(profileRow);
+    setLocal('financialProfile', profileRow);
+    await cloudWrite(() => supabase.from('user_financial_profiles').upsert(profileRow), 'Update financial profile');
+  }, [userId, financialProfile, defaultFinancialProfile, setLocal, cloudWrite]);
 
   const addSinkingFund = useCallback(async (fund: Omit<SinkingFund, 'user_id'>) => {
     const newFund: SinkingFund = { ...fund, user_id: userId };
@@ -1215,14 +1431,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('sinkingFunds', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('sinking_funds').insert(newFund);
-      if (error) console.warn('Supabase insert sinking_fund failed:', error.message);
-    } catch (e) {
-      console.warn('Sinking fund saved locally, sync pending:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(() => supabase.from('sinking_funds').insert(newFund), 'Save sinking fund');
+  }, [userId, setLocal, cloudWrite]);
 
   const updateSinkingFund = useCallback(async (id: string, updates: Partial<SinkingFund>) => {
     setSinkingFunds(prev => {
@@ -1230,14 +1440,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLocal('sinkingFunds', updated);
       return updated;
     });
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await supabase.from('sinking_funds').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId);
-      if (error) console.warn('Supabase update sinking_fund failed:', error.message);
-    } catch (e) {
-      console.warn('Sinking fund updated locally, sync pending:', e);
-    }
-  }, [userId, isDemo, setLocal]);
+    await cloudWrite(
+      () => supabase.from('sinking_funds').update({ ...updates, updated_at: Date.now() }).eq('id', id).eq('user_id', userId),
+      'Update sinking fund'
+    );
+  }, [userId, setLocal, cloudWrite]);
 
   const deleteSinkingFund = useCallback(async (id: string) => {
     setSinkingFunds(prev => {
@@ -1335,17 +1542,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [userId, isDemo, setLocal]);
 
   // ===== LIFE EVENTS & MARRIAGE PLANNER CRUD =====
-  const cloudWrite = useCallback(async (op: () => PromiseLike<{ error: any }>, label: string) => {
-    if (isDemo || !isSupabaseConfigured) return;
-    try {
-      const { error } = await op();
-      if (error) {
-        setSyncError(`${label}: ${error.message}`);
-      }
-    } catch (e: any) {
-      setSyncError(`${label}: ${e?.message || 'network error'}`);
-    }
-  }, [isDemo]);
 
   const upsertLifeEvent = useCallback(async (event: Omit<LifeEvent, 'user_id'>) => {
     const row: LifeEvent = { ...event, user_id: userId, updated_at: Date.now() };
@@ -1551,6 +1747,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (accountId) {
       const acct = accounts.find(a => a.id === accountId);
       if (acct) {
+        if (acct.currency && event.currency && acct.currency.toUpperCase() !== event.currency.toUpperCase()) {
+          throw new Error(`Currency mismatch: account '${acct.name}' is ${acct.currency}, event '${event.name}' is ${event.currency}`);
+        }
         const txnId = `txn_le_${Math.random().toString(36).slice(2, 10)}${nowTs}`;
         const txnType = kind === 'REFUND' ? 'INCOME' : 'EXPENSE';
         const fallbackCat = txnType === 'INCOME' ? 'cat_income_other' : 'cat_other';
@@ -1651,11 +1850,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
     depositToAccountId?: string | null
   ) => {
     const nowTs = Date.now();
+    const prevContrib = lifeEventContributions.find(c => c.id === contribution.id && !c.deleted_at);
     let txnId = contribution.txn_id;
 
-    if (depositToAccountId && contribution.received_minor > 0 && !txnId) {
-      const acct = accounts.find(a => a.id === depositToAccountId);
+    if (prevContrib && prevContrib.txn_id && prevContrib.received_minor !== contribution.received_minor) {
+      await deleteTransaction(prevContrib.txn_id);
+      txnId = null;
+    }
+
+    const targetAccountId = depositToAccountId ?? contribution.account_id;
+    if (targetAccountId && contribution.received_minor > 0 && !txnId) {
+      const acct = accounts.find(a => a.id === targetAccountId);
       if (acct) {
+        if (acct.currency && event.currency && acct.currency.toUpperCase() !== event.currency.toUpperCase()) {
+          throw new Error(`Currency mismatch: account '${acct.name}' is ${acct.currency}, event '${event.name}' is ${event.currency}`);
+        }
         const newTxnId = `txn_lec_${Math.random().toString(36).slice(2, 10)}${nowTs}`;
         await addTransaction(
           {
@@ -1692,7 +1901,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const row: LifeEventContribution = {
       ...contribution,
       user_id: userId,
-      account_id: depositToAccountId ?? contribution.account_id,
+      account_id: targetAccountId ?? null,
       txn_id: txnId ?? null,
       updated_at: nowTs,
     };
@@ -1702,7 +1911,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       return updated;
     });
     await cloudWrite(() => supabase.from('life_event_contributions').upsert(row), 'Save contribution');
-  }, [accounts, addTransaction, userId, setLocal, cloudWrite]);
+  }, [accounts, addTransaction, deleteTransaction, lifeEventContributions, userId, setLocal, cloudWrite]);
 
   const deleteLifeEventContribution = useCallback(async (id: string) => {
     const nowTs = Date.now();
@@ -1734,7 +1943,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ) {
       const src = accounts.find(a => a.id === allocation.from_account_id);
       const dst = accounts.find(a => a.id === allocation.to_account_id);
-      if (src && dst && src.currency === dst.currency) {
+      if (src && dst) {
+        if (src.currency !== dst.currency || src.currency !== event.currency) {
+          throw new Error(`Currency mismatch: transfer accounts (${src.currency}/${dst.currency}) must match event (${event.currency})`);
+        }
         const newTxnId = `txn_les_${Math.random().toString(36).slice(2, 10)}${nowTs}`;
         await addTransaction(
           {
@@ -1797,13 +2009,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (existing?.txn_id) {
       await deleteTransaction(existing.txn_id);
     }
+    if (existing?.goal_id && existing.actual_saved_minor > 0) {
+      const targetGoal = goals.find(g => g.id === existing.goal_id);
+      if (targetGoal) {
+        await updateGoal(targetGoal.id, {
+          current_amount_minor: Math.max(0, targetGoal.current_amount_minor - existing.actual_saved_minor),
+        });
+      }
+    }
     setLifeEventSavingsAllocations(prev => {
       const updated = prev.filter(s => s.id !== id);
       setLocal('lifeEventSavingsAllocations', updated);
       return updated;
     });
     await cloudWrite(() => supabase.from('life_event_savings_allocations').update({ deleted_at: nowTs, updated_at: nowTs }).eq('id', id).eq('user_id', userId), 'Delete savings allocation');
-  }, [lifeEventSavingsAllocations, deleteTransaction, userId, setLocal, cloudWrite]);
+  }, [lifeEventSavingsAllocations, goals, updateGoal, deleteTransaction, userId, setLocal, cloudWrite]);
 
   const upsertLifeEventFundingScenario = useCallback(async (scenario: Omit<LifeEventFundingScenario, 'user_id'>) => {
     const row: LifeEventFundingScenario = { ...scenario, user_id: userId, updated_at: Date.now() };
@@ -1858,6 +2078,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     if (params.file.size <= 0 || params.file.size > MAX_BYTES) {
       throw new Error('Attachment must be between 1 byte and 10 MB.');
+    }
+
+    // Validate actual binary magic bytes to prevent spoofed MIME headers
+    const head = new Uint8Array(await params.file.slice(0, 12).arrayBuffer());
+    const isJpeg = head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    const isPng = head.length >= 4 && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+    const isWebp = head.length >= 12 &&
+      head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46 &&
+      head[8] === 0x57 && head[9] === 0x45 && head[10] === 0x42 && head[11] === 0x50;
+    const isPdf = head.length >= 4 && head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46;
+    const magicMatches =
+      (params.file.type === 'image/jpeg' && isJpeg) ||
+      (params.file.type === 'image/png' && isPng) ||
+      (params.file.type === 'image/webp' && isWebp) ||
+      (params.file.type === 'application/pdf' && isPdf);
+    if (!magicMatches) {
+      throw new Error('File content does not match its declared JPEG, PNG, WebP, or PDF signature.');
     }
 
     const nowTs = Date.now();
@@ -2001,10 +2238,200 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return isWithinPaydayWindow(new Date(), cycleDef);
   }, [financialProfile]);
 
+  const netWorthByCurrency = useMemo(() => {
+    return computeNetWorthByCurrency(
+      computedAccounts.map(a => ({
+        id: a.id,
+        name: a.name,
+        type: a.type,
+        currency: a.currency,
+        balanceMinor: a.current_balance_minor || 0,
+        includeInNetWorth: a.include_in_net_worth,
+        archived: a.archived,
+      })),
+      debts.map(d => ({
+        id: d.id,
+        name: d.name,
+        currency: d.currency,
+        currentBalanceMinor: d.current_balance_minor,
+        archived: d.archived,
+      })),
+      netWorthValuations.map(v => ({
+        id: v.id,
+        accountId: v.account_id,
+        assetLabel: v.asset_label,
+        assetKind: v.asset_kind,
+        valuationMinor: v.valuation_minor,
+        currency: v.currency,
+        valuationDate: v.valuation_date,
+        deletedAt: v.deleted_at,
+      }))
+    );
+  }, [computedAccounts, debts, netWorthValuations]);
+
+  const runDeterministicNotifications = useCallback(async () => {
+    const todayStr = localDateIso();
+    const todayDate = new Date(`${todayStr}T00:00:00`);
+    const existingIds = new Set(notifications.map(n => n.id));
+    const additions: AppNotification[] = [];
+
+    const addIfAbsent = (id: string, title: string, message: string, category: string, actionType: string | null = null) => {
+      if (existingIds.has(id)) return;
+      existingIds.add(id);
+      additions.push({
+        id,
+        user_id: userId,
+        title,
+        message,
+        category,
+        action_type: actionType,
+        payload: null,
+        read: false,
+        created_at: Date.now(),
+      });
+    };
+
+    // 1. Recurring bills & subscription renewals approaching
+    for (const r of recurringTxns.filter(x => x.active && !x.archived && !x.deleted_at)) {
+      const dueDate = new Date(`${r.next_run_date}T00:00:00`);
+      const daysUntilDue = Math.round((dueDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24));
+      if (daysUntilDue >= 0 && daysUntilDue <= 3) {
+        addIfAbsent(
+          `notif_det_bill_${r.id}_${r.next_run_date}`,
+          'Upcoming Bill Due',
+          `${r.description || 'Recurring Bill'} is due on ${r.next_run_date}.`,
+          'BILL',
+          '/subscriptions'
+        );
+      }
+      if (r.renewal_date) {
+        const rDate = new Date(`${r.renewal_date}T00:00:00`);
+        const remDays = r.reminder_days_before ?? 3;
+        const daysUntilRenew = Math.round((rDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysUntilRenew >= 0 && daysUntilRenew <= remDays) {
+          addIfAbsent(
+            `notif_det_renew_${r.id}_${r.renewal_date}`,
+            'Subscription Renewal Notice',
+            `${r.description || 'Subscription'} renews on ${r.renewal_date}.`,
+            'BILL',
+            '/subscriptions'
+          );
+        }
+      }
+    }
+
+    // 2. Life Events payment deadlines within 3 days
+    for (const exp of lifeEventExpenses.filter(e => !e.deleted_at && !['CANCELLED', 'FULLY_PAID', 'REFUNDED'].includes(e.status) && e.due_date)) {
+      const d = new Date(`${exp.due_date}T00:00:00`);
+      const diff = Math.round((d.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24));
+      if (diff >= 0 && diff <= 3) {
+        addIfAbsent(
+          `notif_det_le_${exp.id}_${exp.due_date}`,
+          'Life Event Payment Due',
+          `${exp.title} is scheduled due on ${exp.due_date}.`,
+          'BILL',
+          '/life-events'
+        );
+      }
+    }
+
+    // 3. Negative liquid balance alert
+    const activeCur = settings?.currency || 'INR';
+    const liquidInCur = computedAccounts
+      .filter(a => !a.archived && a.currency === activeCur && ['BANK', 'CASH', 'UPI_WALLET', 'SAVINGS'].includes(a.type))
+      .reduce((s, a) => s + (a.current_balance_minor || 0), 0);
+    if (liquidInCur < 0) {
+      addIfAbsent(
+        `notif_det_neg_${activeCur}_${todayStr}`,
+        'Negative Liquid Balance Alert',
+        `Combined liquid ${activeCur} accounts are below zero.`,
+        'BUDGET',
+        '/accounts'
+      );
+    }
+
+    if (additions.length === 0) return;
+    setNotifications(prev => {
+      const updated = [...additions, ...prev].slice(0, 60);
+      setLocal('notifications', updated);
+      return updated;
+    });
+    if (!isDemo && isSupabaseConfigured && userId !== 'guest_user') {
+      await cloudWrite(() => supabase.from('user_notifications').upsert(additions), 'Save notifications');
+    }
+  }, [notifications, recurringTxns, lifeEventExpenses, settings?.currency, computedAccounts, userId, isDemo, setLocal, cloudWrite]);
+
   const importAllData = useCallback(async (data: any): Promise<ImportResult> => {
     const errors: string[] = [];
     let cloudSyncedCount = 0;
     let cloudFailedCount = 0;
+
+    // Take complete snapshot before mutating state so any failure rolls back atomically
+    const snapshot = {
+      accounts,
+      transactions,
+      journalEntries,
+      categories,
+      goals,
+      debts,
+      chitFunds,
+      recurringTxns,
+      budgets,
+      monthlyPlans,
+      settings,
+      salaryCycles,
+      financialProfile,
+      sinkingFunds,
+      mandates,
+      merchantRules,
+      lifeEvents,
+      lifeEventDates,
+      lifeEventCategories,
+      lifeEventCategoryBudgets,
+      lifeEventVendors,
+      lifeEventExpenses,
+      lifeEventPayments,
+      lifeEventContributions,
+      lifeEventSavingsAllocations,
+      lifeEventFundingScenarios,
+      lifeEventLoanOffers,
+      lifeEventAttachments,
+      netWorthValuations,
+      reconciliationSessions,
+    };
+
+    const rollbackAll = () => {
+      setAccounts(snapshot.accounts); setLocal('accounts', snapshot.accounts);
+      setTransactions(snapshot.transactions); setLocal('transactions', snapshot.transactions);
+      setJournalEntries(snapshot.journalEntries); setLocal('journalEntries', snapshot.journalEntries);
+      setCategories(snapshot.categories); setLocal('categories', snapshot.categories);
+      setGoals(snapshot.goals); setLocal('goals', snapshot.goals);
+      setDebts(snapshot.debts); setLocal('debts', snapshot.debts);
+      setChitFunds(snapshot.chitFunds); setLocal('chitFunds', snapshot.chitFunds);
+      setRecurringTxns(snapshot.recurringTxns); setLocal('recurringTxns', snapshot.recurringTxns);
+      setBudgets(snapshot.budgets); setLocal('budgets', snapshot.budgets);
+      setMonthlyPlans(snapshot.monthlyPlans); setLocal('monthlyPlans', snapshot.monthlyPlans);
+      if (snapshot.settings) { setSettings(snapshot.settings); setLocal('settings', snapshot.settings); }
+      setSalaryCycles(snapshot.salaryCycles); setLocal('salaryCycles', snapshot.salaryCycles);
+      if (snapshot.financialProfile) { setFinancialProfile(snapshot.financialProfile); setLocal('financialProfile', snapshot.financialProfile); }
+      setSinkingFunds(snapshot.sinkingFunds); setLocal('sinkingFunds', snapshot.sinkingFunds);
+      setMandates(snapshot.mandates); setLocal('mandates', snapshot.mandates);
+      setMerchantRules(snapshot.merchantRules); setLocal('merchantRules', snapshot.merchantRules);
+      setLifeEvents(snapshot.lifeEvents); setLocal('lifeEvents', snapshot.lifeEvents);
+      setLifeEventDates(snapshot.lifeEventDates); setLocal('lifeEventDates', snapshot.lifeEventDates);
+      setLifeEventCategories(snapshot.lifeEventCategories); setLocal('lifeEventCategories', snapshot.lifeEventCategories);
+      setLifeEventCategoryBudgets(snapshot.lifeEventCategoryBudgets); setLocal('lifeEventCategoryBudgets', snapshot.lifeEventCategoryBudgets);
+      setLifeEventVendors(snapshot.lifeEventVendors); setLocal('lifeEventVendors', snapshot.lifeEventVendors);
+      setLifeEventExpenses(snapshot.lifeEventExpenses); setLocal('lifeEventExpenses', snapshot.lifeEventExpenses);
+      setLifeEventPayments(snapshot.lifeEventPayments); setLocal('lifeEventPayments', snapshot.lifeEventPayments);
+      setLifeEventContributions(snapshot.lifeEventContributions); setLocal('lifeEventContributions', snapshot.lifeEventContributions);
+      setLifeEventSavingsAllocations(snapshot.lifeEventSavingsAllocations); setLocal('lifeEventSavingsAllocations', snapshot.lifeEventSavingsAllocations);
+      setLifeEventFundingScenarios(snapshot.lifeEventFundingScenarios); setLocal('lifeEventFundingScenarios', snapshot.lifeEventFundingScenarios);
+      setLifeEventLoanOffers(snapshot.lifeEventLoanOffers); setLocal('lifeEventLoanOffers', snapshot.lifeEventLoanOffers);
+      setLifeEventAttachments(snapshot.lifeEventAttachments); setLocal('lifeEventAttachments', snapshot.lifeEventAttachments);
+      setNetWorthValuations(snapshot.netWorthValuations); setLocal('netWorthValuations', snapshot.netWorthValuations);
+      setReconciliationSessions(snapshot.reconciliationSessions); setLocal('reconciliationSessions', snapshot.reconciliationSessions);
+    };
 
     try {
       // ---- Normalize camelCase / snake_case cross-platform backup fields ----
@@ -2038,17 +2465,35 @@ export function DataProvider({ children }: { children: ReactNode }) {
         lifeEventFundingScenarios: incomingLifeEventFundingScenarios,
         lifeEventLoanOffers: incomingLifeEventLoanOffers,
         lifeEventAttachments: incomingLifeEventAttachments,
+        netWorthValuations: incomingNwValuations,
+        reconciliationSessions: incomingReconSessions,
       } = normalized;
 
-      // ---- F-02: Deduplicate journal entries strictly BEFORE React state updates & cloud insert ----
-      const { combined: dedupCombined, added: dedupedEntries, skippedCount } = deduplicateJournalEntries(
+      // Validate per-transaction journal entry balance before mutating state
+      const { added: candidateEntries, skippedCount } = deduplicateJournalEntries(
         journalEntries,
         rawEntries,
         userId
       );
+      const entriesByTxn = new Map<string, JournalEntry[]>();
+      for (const je of candidateEntries) {
+        const list = entriesByTxn.get(je.txn_id) || [];
+        list.push(je);
+        entriesByTxn.set(je.txn_id, list);
+      }
+      const validBalancedEntries: JournalEntry[] = [];
+      for (const [tId, legs] of entriesByTxn.entries()) {
+        if (validateBalancedJournal(legs)) {
+          validBalancedEntries.push(...legs);
+        } else {
+          errors.push(`Skipped unbalanced journal legs for transaction ${tId}`);
+        }
+      }
+      const dedupedEntries = validBalancedEntries;
       if (dedupedEntries.length > 0) {
-        setJournalEntries(dedupCombined);
-        setLocal('journalEntries', dedupCombined);
+        const nextCombined = [...journalEntries, ...dedupedEntries];
+        setJournalEntries(nextCombined);
+        setLocal('journalEntries', nextCombined);
       }
 
       if (skippedCount > 0) {
@@ -2224,6 +2669,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       mergeById(setLifeEventFundingScenarios, 'lifeEventFundingScenarios', incomingLifeEventFundingScenarios);
       mergeById(setLifeEventLoanOffers, 'lifeEventLoanOffers', incomingLifeEventLoanOffers);
       mergeById(setLifeEventAttachments, 'lifeEventAttachments', incomingLifeEventAttachments);
+      mergeById(setNetWorthValuations, 'netWorthValuations', incomingNwValuations);
+      mergeById(setReconciliationSessions, 'reconciliationSessions', incomingReconSessions);
 
       if (incomingSettings) {
         setSettings(prev => {
@@ -2261,6 +2708,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         incomingLifeEventCategoryBudgets.length + incomingLifeEventVendors.length + incomingLifeEventExpenses.length +
         incomingLifeEventPayments.length + incomingLifeEventContributions.length + incomingLifeEventSavingsAllocations.length +
         incomingLifeEventFundingScenarios.length + incomingLifeEventLoanOffers.length + incomingLifeEventAttachments.length +
+        incomingNwValuations.length + incomingReconSessions.length +
         (incomingProfile ? 1 : 0) + (incomingSettings ? 1 : 0);
 
       if (isDemo || !isSupabaseConfigured) {
@@ -2334,6 +2782,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       await tryUpsert('life_event_funding_scenarios', incomingLifeEventFundingScenarios, 'lifeEventFundingScenarios');
       await tryUpsert('life_event_loan_offers', incomingLifeEventLoanOffers, 'lifeEventLoanOffers');
       await tryUpsert('life_event_attachments', incomingLifeEventAttachments, 'lifeEventAttachments');
+      await tryUpsert('user_net_worth_valuations', incomingNwValuations, 'netWorthValuations');
+      await tryUpsert('user_reconciliation_sessions', incomingReconSessions, 'reconciliationSessions');
 
       if (incomingProfile) {
         await tryUpsert('user_financial_profiles', [{ ...incomingProfile, user_id: userId, updated_at: Date.now() }], 'financialProfile');
@@ -2401,21 +2851,29 @@ export function DataProvider({ children }: { children: ReactNode }) {
         },
       };
     } catch (e: any) {
-      console.error('[WealthOS] Import failed unexpectedly:', e);
+      console.error('[WealthOS] Import failed unexpectedly, rolling back local state:', e);
+      rollbackAll();
       return {
         success: false,
         partialSuccess: false,
         localCount: 0,
         cloudSyncedCount: 0,
         cloudFailedCount: 0,
-        errors: [e?.message || 'Unexpected import error'],
+        errors: [e?.message || 'Unexpected import error (local state restored)'],
         entityCounts: {
           accounts: 0, transactions: 0, journalEntries: 0, categories: 0,
           goals: 0, debts: 0, chits: 0, recurring: 0, budgets: 0, settings: false,
         },
       };
     }
-  }, [userId, isDemo, setLocal, journalEntries]);
+  }, [
+    userId, isDemo, setLocal, journalEntries, accounts, transactions, categories, goals, debts,
+    chitFunds, recurringTxns, budgets, monthlyPlans, settings, salaryCycles, financialProfile,
+    sinkingFunds, mandates, merchantRules, lifeEvents, lifeEventDates, lifeEventCategories,
+    lifeEventCategoryBudgets, lifeEventVendors, lifeEventExpenses, lifeEventPayments,
+    lifeEventContributions, lifeEventSavingsAllocations, lifeEventFundingScenarios,
+    lifeEventLoanOffers, lifeEventAttachments, netWorthValuations, reconciliationSessions
+  ]);
 
   return (
     <DataContext.Provider value={{
@@ -2449,12 +2907,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
       lifeEventFundingScenarios,
       lifeEventLoanOffers,
       lifeEventAttachments,
+      netWorthValuations,
+      reconciliationSessions,
+      netWorthByCurrency,
       dailyUpiMeter,
       isSurvivalMode,
       survivalDailyCapPaise,
       isSalaryWindowActive,
       cloudConnected,
       syncError,
+      syncState,
+      flushOutbox,
       clearSyncError,
       loading,
       refresh: fetchAll,
@@ -2470,6 +2933,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       updateDebt,
       addChitFund,
       addRecurring,
+      updateRecurring,
+      deleteRecurring,
+      upsertNetWorthValuation,
+      deleteNetWorthValuation,
+      upsertReconciliationSession,
+      deleteReconciliationSession,
+      runDeterministicNotifications,
       addBudget,
       upsertMonthlyPlan,
       updateCategoryBudget,

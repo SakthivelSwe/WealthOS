@@ -11,6 +11,16 @@ const SAMPLE_LOANS: DebtLoan[] = [
   { name: 'Vehicle Loan (14% APR)', balancePaise: 12000000, rateBps: 1400, minimumPaymentPaise: 400000 },
 ];
 
+function parseAprToBps(raw: string): number {
+  const cleaned = (raw || '').trim().replace(/[^0-9.]/g, '');
+  if (!cleaned) return 0;
+  const parts = cleaned.split('.');
+  const whole = parseInt(parts[0] || '0', 10) || 0;
+  const fracStr = (parts[1] || '').padEnd(2, '0').slice(0, 2);
+  const frac = parseInt(fracStr, 10) || 0;
+  return whole * 100 + frac;
+}
+
 export function DebtSimulatorTab() {
   const { debts } = useData();
   const seededFromUserDebts = useRef(false);
@@ -25,14 +35,14 @@ export function DebtSimulatorTab() {
       seededFromUserDebts.current = true;
       setCustomLoans(
         activeDebts.map(d => {
-          const apr = parseFloat(d.annual_percent || '0') || 0;
+          const rateBps = parseAprToBps(d.annual_percent || '0');
           const minPayment = d.expected_monthly_payment_minor && d.expected_monthly_payment_minor > 0
             ? d.expected_monthly_payment_minor
             : Math.max(50000, Math.round(d.current_balance_minor * 0.03));
           return {
             name: d.name,
             balancePaise: d.current_balance_minor,
-            rateBps: Math.round(apr * 100),
+            rateBps,
             minimumPaymentPaise: minPayment,
           };
         })
@@ -67,7 +77,7 @@ export function DebtSimulatorTab() {
   const handleAddLoan = (e: React.FormEvent) => {
     e.preventDefault();
     const bal = parseInt(newLoanBalance.replace(/[^0-9]/g, ''), 10) || 0;
-    const apr = parseFloat(newLoanApr) || 0;
+    const rateBps = parseAprToBps(newLoanApr);
     const min = parseInt(newLoanMin.replace(/[^0-9]/g, ''), 10) || 0;
     if (newLoanName && bal > 0) {
       setCustomLoans(prev => [
@@ -75,7 +85,7 @@ export function DebtSimulatorTab() {
         {
           name: newLoanName,
           balancePaise: bal * 100,
-          rateBps: Math.round(apr * 100),
+          rateBps,
           minimumPaymentPaise: min * 100,
         },
       ]);

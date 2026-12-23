@@ -563,7 +563,10 @@ export function Dashboard({ onOpenNewTxn }: DashboardProps) {
                         tick={{ fill: 'var(--text-tertiary)', fontSize: 11 }}
                         axisLine={false}
                         tickLine={false}
-                        tickFormatter={(val: number) => val >= 1000 ? `₹${(val / 1000).toFixed(0)}k` : `₹${val}`}
+                        tickFormatter={(val: number) => {
+                          const sym = getCurrencyInfo(currency).symbol;
+                          return val >= 1000 ? `${sym}${(val / 1000).toFixed(0)}k` : `${sym}${val}`;
+                        }}
                       />
                       <Tooltip
                         contentStyle={{
@@ -575,7 +578,7 @@ export function Dashboard({ onOpenNewTxn }: DashboardProps) {
                           fontSize: 12,
                         }}
                         labelStyle={{ color: 'var(--text-primary)', fontWeight: 700, marginBottom: 4 }}
-                        formatter={(val: any) => formatMoney(Math.round(Number(val || 0) * 100), currency, masked)}
+                        formatter={(val: any) => formatMoney(Math.round(Number(val || 0) * currencyDivisor), currency, masked)}
                       />
                       <Area type="monotone" dataKey="income" stroke="var(--accent-mint)" strokeWidth={2.5} fill="url(#incomeGrad2)" name="Income" />
                       <Area type="monotone" dataKey="expense" stroke="var(--accent-danger)" strokeWidth={2.5} fill="url(#expenseGrad2)" name="Expense" />

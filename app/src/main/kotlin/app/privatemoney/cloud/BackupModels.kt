@@ -8,7 +8,7 @@ import java.security.MessageDigest
  * Versioned, tamper-evident backup envelope.
  */
 data class BackupMetadata(
-    val version: Int = 1,
+    val version: Int = 2,
     val appVersion: String = "0.2.1",
     val timestamp: Long = System.currentTimeMillis(),
     val accountCount: Int = 0,
@@ -17,6 +17,10 @@ data class BackupMetadata(
     val debtCount: Int = 0,
     val chitFundCount: Int = 0,
     val recurringCount: Int = 0,
+    val lifeEventCount: Int = 0,
+    val salaryCycleCount: Int = 0,
+    val netWorthValuationCount: Int = 0,
+    val reconciliationSessionCount: Int = 0,
     val checksumSha256: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -29,6 +33,10 @@ data class BackupMetadata(
         put("debtCount", debtCount)
         put("chitFundCount", chitFundCount)
         put("recurringCount", recurringCount)
+        put("lifeEventCount", lifeEventCount)
+        put("salaryCycleCount", salaryCycleCount)
+        put("netWorthValuationCount", netWorthValuationCount)
+        put("reconciliationSessionCount", reconciliationSessionCount)
         put("checksumSha256", checksumSha256)
     }
 
@@ -43,6 +51,10 @@ data class BackupMetadata(
             debtCount = json.optInt("debtCount", 0),
             chitFundCount = json.optInt("chitFundCount", 0),
             recurringCount = json.optInt("recurringCount", 0),
+            lifeEventCount = json.optInt("lifeEventCount", 0),
+            salaryCycleCount = json.optInt("salaryCycleCount", 0),
+            netWorthValuationCount = json.optInt("netWorthValuationCount", 0),
+            reconciliationSessionCount = json.optInt("reconciliationSessionCount", 0),
             checksumSha256 = json.optString("checksumSha256", ""),
         )
     }
@@ -60,4 +72,12 @@ data class RestorePreview(
     val existingTxnsToSkip: Int,
     val goalsToRestore: Int,
     val debtsToRestore: Int,
+    val recurringToRestore: Int = 0,
+    val lifeEventsToRestore: Int = 0,
+    val salaryCyclesToRestore: Int = 0,
+    val valuationsToRestore: Int = 0,
+    val reconciliationSessionsToRestore: Int = 0,
+    val existingAccountsToSkip: Int = 0,
+    val existingGoalsToSkip: Int = 0,
+    val existingDebtsToSkip: Int = 0,
 )
