@@ -493,6 +493,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Fallback when delete-account Edge Function is not yet deployed on older environments
         const failedTables: string[] = [];
         const tables = [
+          'life_event_attachments',
+          'life_event_loan_offers',
+          'life_event_funding_scenarios',
+          'life_event_savings_allocations',
+          'life_event_contributions',
+          'life_event_payments',
+          'life_event_expenses',
+          'life_event_vendors',
+          'life_event_category_budgets',
+          'life_event_categories',
+          'life_event_dates',
+          'life_events',
           'mandates',
           'merchant_rules',
           'sinking_funds',
@@ -518,8 +530,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         for (const table of tables) {
           try {
-            const col = table === 'profiles' ? 'id' : 'user_id';
-            const { error } = await supabase.from(table).delete().eq(col, userId);
+            const { error } = await supabase.from(table).delete().eq('user_id', userId);
             if (error) {
               const isMissing =
                 error.code === 'PGRST205' ||

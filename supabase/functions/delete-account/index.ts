@@ -125,7 +125,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           throw new HttpError(500, "data_cleanup_failed");
         }
       }
-      const { error: profErr } = await admin.from("profiles").delete().eq("id", userId);
+      const { error: profErr } = await admin.from("profiles").delete().eq("user_id", userId);
       if (profErr && !profErr.message?.toLowerCase().includes("does not exist")) {
         throw new HttpError(500, "profile_cleanup_failed");
       }

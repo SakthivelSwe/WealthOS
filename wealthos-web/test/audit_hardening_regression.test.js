@@ -197,4 +197,15 @@ test('Audit regression: Security hardening artifacts (CORS, headers, delete-acco
   assert.match(migrationSql, /p_user_id IS DISTINCT FROM v_uid/);
   assert.match(migrationSql, /p_limit IS NULL OR p_limit < 0/);
   assert.match(migrationSql, /auto_post/);
+  assert.doesNotMatch(migrationSql, /public\.profiles[^\n;]*\bid\b/i);
+
+  const lifeEventsSql = readFileSync(resolve('../supabase/migrations/20261222000001_life_events_marriage_planner.sql'), 'utf-8');
+  assert.doesNotMatch(lifeEventsSql, /public\.profiles[^\n;]*\bid\b/i);
+
+  const completeSql = readFileSync(resolve('../supabase/COMPLETE_SETUP.sql'), 'utf-8');
+  assert.doesNotMatch(completeSql, /public\.profiles[^\n;]*\bid\b/i);
+  assert.doesNotMatch(completeSql, /^alter\s+publication\b/im);
+  assert.match(completeSql, /delete\s+from\s+public\.profiles\s+where\s+user_id\s*=\s*v_uid/i);
+  assert.match(completeSql, /"profiles_update_own"[\s\S]*?\(select auth\.uid\(\)\)\s*=\s*user_id/i);
+  assert.doesNotMatch(deleteFn, /from\("profiles"\)\.delete\(\)\.eq\("id"/);
 });
